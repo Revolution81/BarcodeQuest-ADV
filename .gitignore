@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+*.so
+*.ppm
+*.wasm
+.DS_Store
+build/
