@@ -1,0 +1,57 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Barcode Quest • The Eclipse Keep</title>
+<style>
+*{box-sizing:border-box}body{background:radial-gradient(ellipse at center,#252040,#090915 76%);margin:0;min-height:100vh;display:grid;place-items:center;color:#fff2d4;font:15px Arial,sans-serif}main{width:min(94vw,960px);padding:20px 0}header,footer,nav{display:flex;gap:8px;align-items:center;flex-wrap:wrap}header,footer{justify-content:space-between}header{color:#ffc772;font:bold 14px monospace;letter-spacing:2px}canvas{display:block;width:100%;image-rendering:pixelated;margin:16px 0;box-shadow:0 0 0 2px #997456,0 18px 50px #09091e}button{font:600 14px monospace;color:#fff2d4;background:#222139;border:1px solid #575271;cursor:pointer;padding:10px;border-radius:5px;touch-action:manipulation}button:hover,button:focus{border-color:#ffce71}nav button:first-child{color:#14121b;background:#ffd277}p{line-height:1.6;color:#ccc5dc;margin-bottom:0}b{color:#ffd277}#digits{margin-top:10px}a{color:#ffc772}
+</style><main><header>BARCODE QUEST &nbsp; / &nbsp; THE ECLIPSE KEEP <div><button id="palette">Four greens</button> <button id="mute">Sound on</button></div></header>
+<canvas width="240" height="135" aria-label="Barcode Quest game"></canvas>
+<footer><nav id="pad"></nav><button id="back">Esc · Back</button></footer><nav id="digits"></nav>
+<p id="hint">Loading the keep…</p></main>
+<script>
+(async()=>{
+const g=(await WebAssembly.instantiate(Uint8Array.from(atob('WASMBYTES'),c=>c.charCodeAt(0)))).instance.exports;
+const canv=document.querySelector('canvas'),ctx=canv.getContext('2d'),im=ctx.createImageData(240,135);
+const save=new Uint8Array(g.memory.buffer,g.dataPtr(),g.dataSize()),store='eclipse-save-v1';
+try{const a=JSON.parse(localStorage.getItem(store));if(a&&a.length===save.length)save.set(a);g.validate()}catch{}
+g.palette(0);g.randomize(Date.now());let green=false,muted=false,audio,prev=-1;
+function color(){green=!green;g.palette(+green);palette.textContent=green?'Full color':'Four greens'}
+palette.onclick=color;mute.onclick=()=>{muted=!muted;mute.textContent=muted?'Sound off':'Sound on'};
+function key(k){
+ if(!muted&&!audio&&window.AudioContext)audio=new AudioContext();
+ if(k===99||k===67){color();return}
+ g.press(k);if(g.scanning())g.press(10);
+ if(g.changed())try{localStorage.setItem(store,JSON.stringify([...save]))}catch{}
+ frame(false)
+}
+back.onclick=()=>key(27);
+onkeydown=e=>{
+ if(e.ctrlKey||e.altKey||e.metaKey||e.repeat)return;
+ let k=({Enter:13,Escape:27,Backspace:8,ArrowUp:59,ArrowDown:46,ArrowLeft:44,ArrowRight:47})[e.key]||(e.key.length===1?e.key.charCodeAt(0):0);
+ if(k){e.preventDefault();key(k)}
+};
+const actions=[
+ ['Enter · Start','r Roster','h Guide'],['Enter · Summon','x Random'],['Enter · Choose','a Previous','d Next'],['Enter · Challenge'],['Enter · Duel','t Tower','x Random'],['a Hit','s Special','d Guard'],['Enter · Continue','r Replay'],['Enter · Return']
+];
+function buttons(row,list){row.replaceChildren();for(let s of list){const b=document.createElement('button');b.textContent=s.length>1?s[0].toUpperCase()+s.slice(1):s;b.onclick=()=>key(s.startsWith('Enter')?13:s==='⌫'?8:s.charCodeAt(0));row.append(b)}}
+function frame(advance=true){
+ if(advance)g.step();
+ let state=g.state();
+ if(prev!==state){
+ prev=state;buttons(pad,actions[state]);buttons(digits,state===1||state===4?[...'1234567890⌫']:[]);
+ hint.innerHTML=[
+ 'Press <b>Enter</b> to start. Try <b>1234</b> for a rare champion, or choose a random fighter.',
+ 'Type a numeric barcode and press <b>Enter</b>. This offline edition supports keyboard scanners and manual entry.',
+ 'Your 24 most recent champions are kept in this browser when local storage is available.',
+ 'Your element determines which rivals take extra damage. Speed decides who strikes first.',
+ 'Enter a rival code or choose <b>Tower</b> with the input empty. Win five fights in a row to earn a crown.',
+ 'Hit or guard to gain a gem. Spend three on a double-strength special. Guard acts first and halves incoming damage.',
+ 'Continue to advance after a tower victory. Replay repeats a duel or restarts the tower.',
+ 'Each element beats the next. Your champion heals between tower floors.'
+ ][state]}
+ const a=new Uint16Array(g.memory.buffer,g.render(),32400);
+ for(let i=0,j=0;i<a.length;i++){let v=a[i];im.data[j++]=(v>>11)*255/31;im.data[j++]=(v>>5&63)*255/63;im.data[j++]=(v&31)*255/31;im.data[j++]=255}
+ ctx.putImageData(im,0,0);
+ let t=g.audioEvent();if(audio&&!muted&&t){let o=audio.createOscillator(),v=audio.createGain(),n=audio.currentTime;o.type='square';o.frequency.value=[0,640,988,330,130,220,98,1320][t];v.gain.value=.035;v.gain.exponentialRampToValueAtTime(.0001,n+.18);o.connect(v).connect(audio.destination);o.start();o.stop(n+.2)}
+}
+frame();setInterval(frame,40)
+})()
+</script></html>

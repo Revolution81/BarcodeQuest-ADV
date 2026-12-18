@@ -1,0 +1,136 @@
+"""Zero launcher. Uses the same game engine as the ADV."""
+import argparse, ctypes as C, os, pathlib, sys, time, subprocess, threading, json, queue
+import pygame as pg
+import numpy as np
+root=pathlib.Path(__file__).resolve().parent
+parser=argparse.ArgumentParser()
+parser.add_argument('--dmg',action='store_true')
+parser.add_argument('--fullscreen',action='store_true')
+parser.add_argument('--fb',help='Linux framebuffer path, e.g. /dev/fb0')
+parser.add_argument('--scale',type=int,default=1)
+parser.add_argument('--test',action='store_true')
+args=parser.parse_args()
+lib=root/'zero.so'
+if not lib.exists() or any(p.stat().st_mtime>lib.stat().st_mtime for p in [root/'core.cpp',*root.glob('engine/*.h')]):
+    subprocess.run(['g++','-std=c++17','-O2','-shared','-fPIC','-DZERO','core.cpp','-o',str(lib)],check=True,cwd=root)
+g=C.CDLL(str(lib))
+g.render.restype=g.dataPtr.restype=C.c_void_p
+g.randomize(int(time.time()*1000)&0x7fffffff)
+g.palette(args.dmg)
+save=pathlib.Path.home()/'.barcode_quest_eclipse.json'
+if save.exists() and not args.test:
+    try:
+        raw=bytes.fromhex(json.loads(save.read_text())['data'])
+        if len(raw)==g.dataSize():
+            C.memmove(g.dataPtr(),raw,len(raw))
+            g.validate()
+    except (ValueError,KeyError,TypeError,OSError):
+        print('Could not read save')
+def save_game():
+    raw=C.string_at(g.dataPtr(),g.dataSize())
+    tmp=save.with_suffix('.tmp')
+    tmp.write_text(json.dumps(dict(data=raw.hex())))
+    tmp.replace(save)
+if args.fb or args.test: os.environ['SDL_VIDEODRIVER']='dummy'
+if args.test:os.environ['SDL_AUDIODRIVER']='dummy'
+pg.mixer.pre_init(22050,-16,1,512)
+pg.init()
+screen=pg.display.set_mode((320*args.scale,170*args.scale),pg.FULLSCREEN if args.fullscreen else 0)
+pg.display.set_caption('Barcode Quest')
+tones={}
+if pg.mixer.get_init():
+    for i,hz in enumerate([0,640,988,330,130,220,98,1320]):
+        a=np.arange(2200 if i!=1 else 600)
+        wave=(np.sign(np.sin(2*np.pi*a*hz/22050))*3000*(1-a/len(a))).astype(np.int16)
+        if pg.mixer.get_init()[2]==2: wave=np.stack([wave,wave],1)
+        tones[i]=pg.sndarray.make_sound(wave)
+results=queue.SimpleQueue()
+preview=None
+mono=args.dmg
+def camera(cancel):
+    from scanner import scan
+    def show(pic):
+        global preview
+        preview=(cancel,np.ascontiguousarray(pic[:,:,2::-1]))
+    try:
+        code=scan(cancel,show)
+    except Exception as exc:
+        print('Scanner:',exc)
+        code=None
+    results.put((cancel,code))
+g.submitCode.argtypes=[C.c_char_p,C.c_int]
+def frame():
+    data=(C.c_uint16*54400).from_address(g.render())
+    surface=pg.Surface((320,170),depth=16,masks=(63488,2016,31,0))
+    surface.get_buffer().write(bytes(data))
+    if g.scanning() and preview and preview[0] is job:
+        pic=preview[1]
+        small=pg.transform.scale(pg.image.frombuffer(pic.tobytes(),(pic.shape[1],pic.shape[0]),'RGB'),(124,93))
+        if mono:
+            levels=pg.surfarray.array3d(small).mean(axis=2).astype(int)//64
+            colors=np.array([[8,28,24],[48,104,72],[144,220,104],[224,252,160]],dtype=np.uint8)
+            small=pg.surfarray.make_surface(colors[levels])
+        surface.fill(0,(68,25,184,110))
+        surface.blit(small,(98,34))
+        pg.draw.rect(surface,(224,252,160) if mono else (255,194,74),(97,33,126,95),1)
+    if args.fb:
+        data=surface.get_buffer().raw
+        payload=bytes(data) if bits==16 else pg.image.tobytes(surface,'BGRA')
+        fb.seek(0)
+        if stride==320*bits//8:fb.write(payload)
+        else:
+            width=320*bits//8
+            for y in range(170):
+                fb.seek(y*stride);fb.write(payload[y*width:(y+1)*width])
+    else:
+        screen.blit(pg.transform.scale(surface,screen.get_size()),(0,0));pg.display.flip()
+job=None
+if args.test:
+    for k in '\r1234\r\rtas':
+        g.press(ord(k));g.step();frame()
+    assert g.state()==5
+    pg.quit();sys.exit()
+if args.fb:
+    import termios, tty, select
+    folder=pathlib.Path('/sys/class/graphics')/pathlib.Path(args.fb).name
+    bits=int((folder/'bits_per_pixel').read_text())
+    stride=int((folder/'stride').read_text())
+    w,h=map(int,(folder/'virtual_size').read_text().split(','))
+    if (w,h)!=(320,170) or bits not in (16,32):sys.exit('Expected a 320x170 RGB565 or 32-bit framebuffer')
+    fb=open(args.fb,'r+b',buffering=0)
+    old=termios.tcgetattr(0);tty.setcbreak(0)
+clock=pg.time.Clock()
+job=None
+try:
+    while True:
+        keys=[]
+        for event in pg.event.get():
+            if event.type==pg.QUIT:sys.exit()
+            if event.type==pg.KEYDOWN:
+                k={pg.K_LEFT:44,pg.K_RIGHT:47,pg.K_UP:59,pg.K_DOWN:46,pg.K_KP_ENTER:13}.get(event.key,event.key)
+                keys.append(ord(event.unicode) if event.unicode else k)
+        if args.fb and select.select([0],[],[],0)[0]:
+            buf=os.read(0,128)
+            for a,b in zip(b'ABCD',b';./,'):buf=buf.replace(b'\x1b['+bytes([a]),bytes([b]))
+            keys.extend(buf)
+        for k in keys:
+            if k in (27,96) and g.state()==0:sys.exit()
+            if k in (67,99) and g.state()==0:mono=not mono
+            g.press(k)
+        if g.scanning() and job is None:
+            job=threading.Event()
+            threading.Thread(target=camera,args=(job,),daemon=True).start()
+        if not g.scanning() and job is not None:job.set();job=None;preview=None
+        while not results.empty():
+            token,code=results.get()
+            if job is token and g.scanning():
+                if not code or not g.submitCode(code,len(code)):g.failed()
+        g.step()
+        if g.changed():save_game()
+        effect=g.audioEvent()
+        if effect and tones:tones[effect].play()
+        frame();clock.tick(25)
+finally:
+    if job:job.set()
+    if args.fb:termios.tcsetattr(0,termios.TCSADRAIN,old);fb.close()
+    pg.quit()
