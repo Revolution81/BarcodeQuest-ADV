@@ -1,12 +1,13 @@
 """Zero launcher. Uses the same game engine as the ADV."""
-import argparse, ctypes as C, os, pathlib, sys, time, subprocess, threading, json, queue
+import argparse, ctypes as C, os, pathlib, signal, sys, time, subprocess, threading, json, queue
 import pygame as pg
 import numpy as np
+import zero_io
 root=pathlib.Path(__file__).resolve().parent
 parser=argparse.ArgumentParser()
 parser.add_argument('--dmg',action='store_true')
 parser.add_argument('--fullscreen',action='store_true')
-parser.add_argument('--fb',help='Linux framebuffer path, e.g. /dev/fb0')
+parser.add_argument('--fb',nargs='?',const='auto',help='Draw on the built-in LCD. Finds it unless given a path')
 parser.add_argument('--scale',type=int,default=1)
 parser.add_argument('--test',action='store_true')
 args=parser.parse_args()
@@ -73,15 +74,7 @@ def frame():
         surface.fill(0,(68,25,184,110))
         surface.blit(small,(98,34))
         pg.draw.rect(surface,(224,252,160) if mono else (255,194,74),(97,33,126,95),1)
-    if args.fb:
-        data=surface.get_buffer().raw
-        payload=bytes(data) if bits==16 else pg.image.tobytes(surface,'BGRA')
-        fb.seek(0)
-        if stride==320*bits//8:fb.write(payload)
-        else:
-            width=320*bits//8
-            for y in range(170):
-                fb.seek(y*stride);fb.write(payload[y*width:(y+1)*width])
+    if args.fb:lcd.show(surface)
     else:
         screen.blit(pg.transform.scale(surface,screen.get_size()),(0,0));pg.display.flip()
 job=None
@@ -90,15 +83,17 @@ if args.test:
         g.press(ord(k));g.step();frame()
     assert g.state()==5
     pg.quit();sys.exit()
+signal.signal(signal.SIGTERM,lambda *_:sys.exit())  # holding ESC on the Zero
+keypad=old=None
 if args.fb:
     import termios, tty, select
-    folder=pathlib.Path('/sys/class/graphics')/pathlib.Path(args.fb).name
-    bits=int((folder/'bits_per_pixel').read_text())
-    stride=int((folder/'stride').read_text())
-    w,h=map(int,(folder/'virtual_size').read_text().split(','))
-    if (w,h)!=(320,170) or bits not in (16,32):sys.exit('Expected a 320x170 RGB565 or 32-bit framebuffer')
-    fb=open(args.fb,'r+b',buffering=0)
-    old=termios.tcgetattr(0);tty.setcbreak(0)
+    lock=zero_io.take_screen()
+    lcd=zero_io.Screen(args.fb)
+    try:keypad=zero_io.Keypad()
+    except (OSError,RuntimeError) as exc:print('Keypad:',exc)
+    if sys.stdin and sys.stdin.isatty():
+        old=termios.tcgetattr(0);tty.setcbreak(0)
+    if not keypad and not old:sys.exit('No keyboard available')
 clock=pg.time.Clock()
 job=None
 try:
@@ -109,7 +104,8 @@ try:
             if event.type==pg.KEYDOWN:
                 k={pg.K_LEFT:44,pg.K_RIGHT:47,pg.K_UP:59,pg.K_DOWN:46,pg.K_KP_ENTER:13}.get(event.key,event.key)
                 keys.append(ord(event.unicode) if event.unicode else k)
-        if args.fb and select.select([0],[],[],0)[0]:
+        if keypad:keys.extend(keypad.read(arrows=g.state() in (2,5)))
+        if old and select.select([0],[],[],0)[0]:
             buf=os.read(0,128)
             for a,b in zip(b'ABCD',b';./,'):buf=buf.replace(b'\x1b['+bytes([a]),bytes([b]))
             keys.extend(buf)
@@ -132,5 +128,7 @@ try:
         frame();clock.tick(25)
 finally:
     if job:job.set()
-    if args.fb:termios.tcsetattr(0,termios.TCSADRAIN,old);fb.close()
+    if old:termios.tcsetattr(0,termios.TCSADRAIN,old)
+    if keypad:keypad.close()
+    if args.fb:lcd.close()
     pg.quit()

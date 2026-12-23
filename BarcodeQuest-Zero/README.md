@@ -2,12 +2,22 @@
 
 For the standard Linux Cardputer Zero with the IMX219 sensor. No U173, Grove connection or external webcam is needed. The Lite model lacks this camera.
 
-Copy the extracted BarcodeQuest-Zero folder to a writable location on the Zero. In the device terminal, enter that folder and run the following commands.
+## Install
 
-    bash install.sh
-    bash play.sh
+In the Zero's terminal or over SSH, on Wi-Fi:
 
-The installer uses apt on Raspberry Pi OS-style systems, builds the local game engine with g++, tests the renderer and checks for the IMX219. Package availability on the stock Zero OS remains unverified. If dependencies are already installed, bash play.sh works directly. The dependencies are Python 3, pygame, NumPy, Picamera2 and either pyzbar with libzbar or zxing-cpp. No ESP32 firmware flashing is involved.
+    sudo apt-get update && sudo apt-get install -y git
+    git clone --depth 1 -b zero-dev https://github.com/Revolution81/Cardputer-BarcodeQuest ~/bq
+    bash ~/bq/BarcodeQuest-Zero/install.sh
+
+This installs the dependencies, builds the engine with g++, prints a screen, keypad and camera check, and adds two home screen icons:
+
+- **Barcode Quest** plays the game. Esc on the title exits. Holding Esc for three seconds closes it from anywhere.
+- **BQ Update** pulls the newest commit of the installed branch, builds and tests it, and returns to the previous version if that fails.
+
+Keep the folder where it is, because the icons point to it. If the game closes straight away, open BQ Update: it shows the last error, which is saved in ~/barcodequest.log.
+
+The zip download also works with install.sh, but without git it has no BQ Update icon. Package availability on the stock Zero OS remains unverified.
 
 ## Scan
 
@@ -15,14 +25,16 @@ Press Enter on the title, then Enter on the empty champion prompt. Center one co
 
 If no preview opens, check the terminal message and run /usr/bin/python3 -c "from picamera2 import Picamera2; print(Picamera2.global_camera_info())" to check for IMX219. Close other camera apps.
 
-The default is a 320×170 color SDL window. Try bash play.sh --fullscreen or bash play.sh --dmg. If needed, bash play.sh --fb /dev/fb0 supports an available 320×170 RGB565 or 32-bit framebuffer with standard channel order and zero offset. Esc on the title exits. Progress is saved in ~/.barcode_quest_eclipse.json.
+bash play.sh --fb draws straight on the built-in LCD, which is what the icon uses. It also works over SSH and pauses the home screen while it runs. Without --fb it opens a 320×170 SDL window. Add --dmg for green. Progress is saved in ~/.barcode_quest_eclipse.json.
 
-The renderer and QR image decoding were tested on a host computer with simulated camera input. The physical sensor, display, audio, keyboard and stock OS integration remain unverified.
+The renderer and QR image decoding were tested on a host computer with a simulated camera, LCD and keypad. The physical sensor, display, audio, keyboard and stock OS integration remain unverified.
 
 Hardware reference https://docs.m5stack.com/en/CardputerZero
 
 ## First battle
 
 Open Scanner-test.png on another screen or print it. Cover one code at a time. Scan 1234 for Loga, a rare Wood wyrm with 136 HP. Then scan 321 for your opponent. Typed digits followed by Enter also work. Leading zeros matter. Both editions use the same generator for identical bytes. Use short text codes of up to 96 bytes without embedded NULs. Trailing CR/LF are removed.
+
+In fights and the roster, Z and C move left and right, as on the home screen.
 
 A attacks. D guards first and halves incoming damage. Each adds one gem. S spends three gems for a special. T at the empty rival prompt starts the five-floor tower. X rolls a random fighter. R at the title recalls your 24 most recent champions. H opens the guide. Esc or backtick goes back.

@@ -13,7 +13,7 @@ Scan a code to summon a champion, then scan another to challenge a rival. The sa
 
 **ADV owners** — Use [ADV-U173-app.bin](BarcodeQuest-ADV/ADV-U173-app.bin) with a compatible app loader. The merged image is for standalone installation and can overwrite your launcher and saves. Back up first.
 
-**Zero owners** — Extract the archive on the standard Zero and run `bash install.sh`, then `bash play.sh`. The Lite model lacks the built-in camera.
+**Zero owners** — Follow the [Zero instructions](BarcodeQuest-Zero/README.md) to install with git. That adds home screen icons for playing and updating. The Lite model lacks the built-in camera.
 
 **Desktop** — [Download the standalone game](https://github.com/Revolution81/Cardputer-BarcodeQuest/raw/refs/heads/main/web/EclipseKeep.html) and open it locally. Use typed digits or a keyboard-style scanner. This edition runs offline.
 
