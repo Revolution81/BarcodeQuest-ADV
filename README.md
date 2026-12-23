@@ -8,14 +8,14 @@ Scan a code to summon a champion, then scan another to challenge a rival. The sa
 
 | Device | Scanner | Download | Setup |
 | --- | --- | --- | --- |
-| Cardputer ADV · 240×135 | M5Stack U173 over Grove I²C | [ADV firmware and source](https://github.com/Revolution81/BarcodeQuest-ADV/raw/refs/heads/main/downloads/BarcodeQuest-ADV-U173.zip) | [ADV instructions](BarcodeQuest-ADV/README.md) |
-| Cardputer Zero · 320×170 | Built-in IMX219 camera | [Zero game and installer](https://github.com/Revolution81/BarcodeQuest-ADV/raw/refs/heads/main/downloads/BarcodeQuest-Zero-Camera.zip) | [Zero instructions](BarcodeQuest-Zero/README.md) |
+| Cardputer ADV · 240×135 | M5Stack U173 over Grove I²C | [ADV firmware and source](https://github.com/Revolution81/Cardputer-BarcodeQuest/raw/refs/heads/main/downloads/BarcodeQuest-ADV-U173.zip) | [ADV instructions](BarcodeQuest-ADV/README.md) |
+| Cardputer Zero · 320×170 | Built-in IMX219 camera | [Zero game and installer](https://github.com/Revolution81/Cardputer-BarcodeQuest/raw/refs/heads/main/downloads/BarcodeQuest-Zero-Camera.zip) | [Zero instructions](BarcodeQuest-Zero/README.md) |
 
 **ADV owners** — Use [ADV-U173-app.bin](BarcodeQuest-ADV/ADV-U173-app.bin) with a compatible app loader. The merged image is for standalone installation and can overwrite your launcher and saves. Back up first.
 
 **Zero owners** — Extract the archive on the standard Zero and run `bash install.sh`, then `bash play.sh`. The Lite model lacks the built-in camera.
 
-**Desktop** — [Download the standalone game](https://github.com/Revolution81/BarcodeQuest-ADV/raw/refs/heads/main/web/EclipseKeep.html) and open it locally. Use typed digits or a keyboard-style scanner. This edition runs offline.
+**Desktop** — [Download the standalone game](https://github.com/Revolution81/Cardputer-BarcodeQuest/raw/refs/heads/main/web/EclipseKeep.html) and open it locally. Use typed digits or a keyboard-style scanner. This edition runs offline.
 
 ## First battle
 
