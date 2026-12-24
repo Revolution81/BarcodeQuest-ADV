@@ -27,6 +27,7 @@ Open the [test sheet](BarcodeQuest-ADV/Scanner-test.png) on a second screen. Cov
 | S | Spend three gems on a double-strength special. |
 | T | Start the tower at the empty rival prompt. |
 | X | Random fighter at an empty scan prompt. |
+| 2 | At the title, start a two-player duel: A/S/D against J/K/L, best of three. |
 | R / H / C | At the title, open the roster, view the guide or switch palettes. |
 | Esc or backtick | Go back. Leaving a fight ends the run. |
 

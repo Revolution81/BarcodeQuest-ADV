@@ -65,6 +65,10 @@ int pos,stage,turn,chosen,phase,age,who,action[2],damage,fx,notice,sound;
 bool critical,blocked[2],dirty,green=W==240,reading;
 char input[97];int used;bool overflow;
 U tick;
+// Two players on one keyboard: ASD against JKL, both picks hidden, best of three.
+bool duo;int pick[2],score[2],tally[2],bout=1,unready;
+int arena(){return duo?(bout-1)*2:stage?stage-1:0;}
+void newMatch(){score[0]=score[1]=0;bout=1;}
 void remember(U s){
  int i=0;
  while(i<(int)book.count && book.seeds[i]!=s)i++;
@@ -82,12 +86,13 @@ void start(U rival){
   b.hp=b.life=43+stage*15;b.at=5+stage*3;b.df=2+stage*2;b.sp=stage*3;
   b.rare=0;
  }
+ pick[0]=pick[1]=-1;
  turn=1;phase=0;chosen=0;scene=Fight;age=0;fx=0;notice=0;
 }
 void clearEntry(){overflow=false;used=0;input[0]=0;reading=false;notice=0;}
 void accept(U seed){
  bool rival=scene==Gate;clearEntry();sound=2;
- if(rival){stage=0;start(seed);}
+ if(rival){stage=0;newMatch();tally[0]=tally[1]=0;start(seed);}
  else{remember(seed);team[0]=summon(seed);scene=Profile;}
 }
 void tower(int level){
@@ -112,11 +117,17 @@ void move(int m){
  if(m==1&&team[0].gems!=3){notice=30;sound=6;return;}
  auto &b=team[1];
  action[0]=m;
- action[1]=b.gems==3&&dice.roll(10)<7?1:
+ action[1]=duo?pick[1]:b.gems==3&&dice.roll(10)<7?1:
   b.life*3<b.hp&&dice.roll(10)<3?2:dice.roll(100)<85?0:2;
  blocked[0]=blocked[1]=false;
  who=m==2?0:action[1]==2?1:team[0].sp==b.sp?dice.roll(2):team[1].sp>team[0].sp;
  phase=1;age=notice=chosen=0;hit();
+}
+void choose(int side,int m){
+ if(phase||pick[side]>=0)return;
+ if(m==1&&team[side].gems!=3){notice=30;unready=side;sound=6;return;}
+ pick[side]=m;
+ if(pick[0]>=0&&pick[1]>=0){move(pick[0]);pick[0]=pick[1]=-1;}
 }
 void advance(){
  tick++;if(notice)notice--;
@@ -124,7 +135,10 @@ void advance(){
  age=0;
  if(!team[0].life||!team[1].life){
   scene=Result;phase=0;sound=6;
-  if(team[0].life){
+  if(duo){
+   int w=team[0].life?0:1;sound=7;
+   if(++score[w]==2)tally[w]++;
+  }else if(team[0].life){
    book.wins++;sound=7;
    if(stage>(int)book.best)book.best=stage;
    if(stage==5)book.crowns++;
@@ -139,8 +153,8 @@ void key(int k){
  if(k==27||k==96){
   if(scene==Gate)scene=Profile;
   else if(scene==Fight||scene==Result)scene=Gate;
-  else scene=Home;
-  clearEntry();stage=phase=0;return;
+  else{scene=Home;duo=false;}
+  newMatch();clearEntry();stage=phase=0;return;
  }
  if(scene==Fight&&phase)return;
  sound=1;
@@ -148,7 +162,7 @@ void key(int k){
  case Home:
   if(k=='c')green=!green;
   if(k=='h')scene=Help;
-  if(k==10){clearEntry();scene=Scan;}
+  if(k==10||k=='2'){duo=k=='2';newMatch();clearEntry();scene=Scan;}
   if(k=='r'){if(book.count){pos=0;scene=Album;}else notice=36;}
   break;
  case Help:if(k==10)scene=Home;break;
@@ -161,17 +175,30 @@ void key(int k){
   if(k>='0'&&k<='9'){reading=false;notice=0;if(used<96){input[used++]=k;input[used]=0;}else overflow=true;}
   if(k==8||k==127){if(overflow)clearEntry();else if(used)input[--used]=0;}
   if(overflow)return;
-  if(k=='t'&&scene==Gate&&!used){clearEntry();tower(1);}
+  if(k=='t'&&scene==Gate&&!used&&!duo){clearEntry();tower(1);}
   if(k=='x'&&!used){dice.next();accept(dice.s|1);}
   if(k==10){if(used)accept(hash(input));else reading=!reading;}
   break;
  case Profile:if(k==10){clearEntry();scene=Gate;}break;
  case Fight:
+  if(duo){
+   sound=0;
+   const char* keys="asdjkl";
+   for(int i=0;i<6;i++)if(k==keys[i]){sound=1;choose(i/3,i%3);}
+   break;
+  }
   if(k==','||k==';')chosen=(chosen+2)%3;
   if(k=='/'||k=='.')chosen=(chosen+1)%3;
   if(k==10||k=='a'||k=='s'||k=='d')move(k==10?chosen:k=='a'?0:k=='s'?1:2);
   break;
  case Result:
+  if(duo){
+   bool over=score[0]==2||score[1]==2;
+   if(k==10&&over){newMatch();clearEntry();scene=Gate;}
+   else if(k==10){bout++;start(team[1].seed);}
+   else if(k=='r'&&over){newMatch();start(team[1].seed);}
+   break;
+  }
   if(k==10){
    if(stage&&stage<5&&team[0].life)tower(stage+1);
    else{stage=0;clearEntry();scene=Gate;}
@@ -226,7 +253,7 @@ void spark(int x,int y,int r,C c){
 }
 void sprite(int k,int x,int foot,bool flip,bool flash=false){
  auto src=beast+S*S*k;
- if(green||stage>=2)for(int j=0;j<S;j++)for(int i=0;i<S;i++)if(src[j*S+i]){int u=x-S/2+(flip?S-1-i:i),v=foot-S+j;rect(u-1,v-1,3,3,green?cream:0xe619);}
+ if(green||arena())for(int j=0;j<S;j++)for(int i=0;i<S;i++)if(src[j*S+i]){int u=x-S/2+(flip?S-1-i:i),v=foot-S+j;rect(u-1,v-1,3,3,green?cream:0xe619);}
  for(int j=0;j<S;j++)for(int i=0;i<S;i++){
   C p=src[j*S+i];if(p){if(green){int l=(p>>11)*6+((p>>5)&63)*5+(p&31)*2;p=l<144?ink:l<215?shade:l<315?mint:cream;}dot(x-S/2+(flip?S-1-i:i),foot-S+j,flash?cream:p);}
  }
@@ -245,7 +272,8 @@ void logo(const char*s,int mid,int y,int z){
 }
 void hud(int side){
  Fighter &f=team[side];int w=W/2-12,x=side?W-w-5:5;
- print(x,2,f.name);print(x+w-30,2,element[f.e],tint[f.e]);
+ if(duo)print(x,2,side?"P2":"P1",gold);
+ print(x+18*duo,2,f.name);print(x+w-30,2,element[f.e],tint[f.e]);
  rect(x,11,w-42,4,shade);rect(x,11,(w-42)*f.life/f.hp,4,f.life*3<f.hp?red:mint);
  for(int j=0;j<3;j++)spark(x+w-39+6*j,13,2,j<f.gems?gold:shade);
  print(x+w-18,10,num(f.life));
@@ -300,8 +328,21 @@ void fight(){
   const char* places[]={"","I  MOON GATE","II  CLOISTER","III  CRYPT","IV  FROST","V  ECLIPSE"};
   rect(mid-41,H-25,82,10,ink);center(mid,H-24,places[stage],gold);
  }
+ if(duo){
+  char s[]="ROUND 1  0-0";s[6]+=bout-1;s[9]+=score[0];s[11]+=score[1];
+  rect(mid-41,H-25,82,10,ink);center(mid,H-24,s,gold);
+ }
  int y=H-10;
- if(!phase){
+ if(!phase&&duo){
+  rect(mid-1,H-12,2,11,shade);
+  for(int i=0;i<2;i++){
+   int x=W*(2*i+1)/4;
+   if(pick[i]>=0){rect(x-30,H-13,60,12,mint);center(x,y,"READY!",ink);}
+   else if(notice&&unready==i)center(x,y,"NEEDS 3 GEMS",gold);
+   else if(W==240)center(x,y,i?"J HIT K SPC L GRD":"A HIT S SPC D GRD",cream);
+   else center(x,y,i?"J HIT  K SPCL  L GUARD":"A HIT  S SPCL  D GUARD",cream);
+  }
+ }else if(!phase){
   if(notice)center(mid,y,"SPECIAL NEEDS 3 GEMS",gold);
   else for(int j=0;j<3;j++){
    int x=W*(2*j+1)/6;
@@ -317,7 +358,7 @@ void fight(){
 void draw(){
  int m=W/2,h=H/2;
  rect(0,0,W,H,ink);
- for(int i=0;i<B*W;i++)pixels[Y*W+i]=keep[(stage?stage-1:0)*B*W+i];
+ for(int i=0;i<B*W;i++)pixels[Y*W+i]=keep[arena()*B*W+i];
  if(scene==Fight)rect(0,0,W,18,ink);
  // Reserve the darkest and brightest greens for the duellists.
  if(green&&(scene==Fight||scene==Profile||scene==Album||scene==Result)){
@@ -340,9 +381,9 @@ void draw(){
   sprite(0,S/2+2,ground-bob,false);sprite(1,W-S/2-2,ground-1+bob,true);
   logo("BARCODE",m,Y+9,W==240?3:4);logo("QUEST",m,Y+(W==240?36:43),W==240?4:5);
   box(m-48,ground-7,96,19);center(m,ground-1,notice?"ROSTER EMPTY":"> ENTER START",bob?cream:gold);
-  center(m,H-10,"R ROSTER   H GUIDE   C COLOR",mint);
+  center(m,H-10,"2 DUEL  R ROSTER  H GUIDE  C COLOR",mint);
  }else if(scene==Scan||scene==Gate){
-  center(m,4,scene==Scan?"- SUMMON CHAMPION -":"- SUMMON RIVAL -",gold);
+  center(m,4,duo?scene==Scan?"- PLAYER 1 SUMMON -":"- PLAYER 2 SUMMON -":scene==Scan?"- SUMMON CHAMPION -":"- SUMMON RIVAL -",gold);
   box(m-87,h-30,174,58);
   if(!used){
    for(int i=0;i<115;i++)if(((i*i*17+i*3)>>2)&4)rect(m-57+i,h-21,1,20,cream);
@@ -352,10 +393,10 @@ void draw(){
   const char* err=W==240?"CHECK U173 / I2C OR CODE":"CHECK CAMERA OR CODE";
   center(m,h+8,overflow?"TOO LONG - DEL TO CLEAR":notice?err:reading?(W==240?"U173 SCANNING":"OPENING CAMERA"):used?"ENTER TO SUMMON":prompt,gold);
   center(m,h+34,reading?"ENTER CANCEL":"OR TYPE DIGITS",cream);
-  center(m,H-10,scene==Gate?"T TOWER     X RANDOM":"X RANDOM    ESC BACK",mint);
+  center(m,H-10,scene==Gate&&!duo?"T TOWER     X RANDOM":"X RANDOM    ESC BACK",mint);
  }else if(scene==Profile||scene==Album){
   Fighter f=scene==Album?summon(book.seeds[pos]):team[0];
-  center(m,4,scene==Album?"- ROSTER -":"- CHAMPION -",gold);
+  center(m,4,scene==Album?"- ROSTER -":duo?"- PLAYER 1 -":"- CHAMPION -",gold);
   if(scene==Album){print(5,4,num(pos+1));print(24,4,"/");print(32,4,num(book.count));}
   sprite(f.kind,W/4-3,ground-bob,false);
   int x=m-10;box(x,h-42,124,87);
@@ -366,9 +407,25 @@ void draw(){
   print(x+9,h+13,num(f.hp));print(x+45,h+13,num(f.at));print(x+75,h+13,num(f.df));print(x+105,h+13,num(f.sp));
   center(x+62,h+29,spell[f.e],tint[f.e]);
   if(f.rare){rect(W/4-24,ground,43,10,ink);center(W/4-3,ground+1,"RARE!",gold);}
-  center(m,H-10,scene==Album?"A/D BROWSE    ENTER PICK":"ENTER CHALLENGE    ESC HOME");
+  center(m,H-10,scene==Album?"A/D BROWSE    ENTER PICK":duo?"ENTER THEN PASS TO PLAYER 2":"ENTER CHALLENGE    ESC HOME");
  }else if(scene==Fight)fight();
- else if(scene==Result){
+ else if(scene==Result&&duo){
+  int w=score[0]+score[1]&&team[1].life?1:0;bool over=score[w]==2;
+  center(m,4,"- DUEL -",gold);
+  sprite(team[w].kind,W/4-4,ground-bob,false);
+  box(m-12,h-36,126,76);int x=m+51;
+  center(x,h-26,w?"PLAYER 2":"PLAYER 1",gold,2);
+  char s[]="WINS ROUND 1",t[]="ROUNDS  0-0";
+  s[11]+=bout-1;t[8]+=score[0];t[10]+=score[1];
+  center(x,h-3,over?"WINS THE DUEL!":s);
+  center(x,h+10,t);
+  if(over){
+   int n=length(num(tally[0]));
+   print(x-42,h+25,"DUELS WON",mint);print(x+18,h+25,num(tally[0]),mint);
+   print(x+18+6*n,h+25,"-",mint);print(x+24+6*n,h+25,num(tally[1]),mint);
+  }
+  center(m,H-10,over?"R REMATCH    ENTER NEW PLAYER 2":"ENTER NEXT ROUND");
+ }else if(scene==Result){
   bool won=team[0].life;
   center(m,4,stage?"- ECLIPSE KEEP -":"- DUEL -",gold);
   sprite(team[!won].kind,W/4-4,ground-bob,false);
@@ -380,12 +437,13 @@ void draw(){
   center(m,H-10,stage&&stage<5&&won?"ENTER NEXT FLOOR":"ENTER NEW RIVAL");
  }else{
   center(m,4,"- FIELD GUIDE -",gold);box(m-109,h-46,218,94);
-  center(m,h-36,"FIRE > WOOD > VOLT > WATER > FIRE",mint);
-  center(m,h-22,"A HIT   D GUARD   BOTH +1 GEM");
-  center(m,h-10,"S SPECIAL   3 GEMS   DOUBLE HIT");
-  center(m,h+2,"GUARD FIRST   TAKE HALF DAMAGE");
-  center(m,h+14,"BEAT FIVE FLOORS FOR A CROWN",gold);
-  print(m-77,h+29,"BEST");print(m-45,h+29,num(book.best));print(m+6,h+29,"CROWNS");print(m+52,h+29,num(book.crowns));
+  center(m,h-38,"FIRE > WOOD > VOLT > WATER > FIRE",mint);
+  center(m,h-27,"A HIT   D GUARD   BOTH +1 GEM");
+  center(m,h-16,"S SPECIAL   3 GEMS   DOUBLE HIT");
+  center(m,h-5,"GUARD FIRST   TAKE HALF DAMAGE");
+  center(m,h+6,"BEAT FIVE FLOORS FOR A CROWN",gold);
+  center(m,h+17,"2P DUEL   ASD / JKL   BEST OF 3",blue);
+  print(m-77,h+32,"BEST");print(m-45,h+32,num(book.best));print(m+6,h+32,"CROWNS");print(m+52,h+32,num(book.crowns));
   center(m,H-10,"ENTER RETURN");
  }
  if(green)for(int i=0;i<W*H;i++){

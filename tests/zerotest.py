@@ -46,6 +46,11 @@ for bits,stride,yoff in [(16,640,0),(16,704,0),(32,1280,170)]:
         tap('z','z');assert lit()==[True,False,False]
         tap('a');time.sleep(.3);assert shot('hit').tobytes()!=fight.tobytes()
         time.sleep(1.8);tap('\x1b','\x1b','\x1b');assert p.poll() is None
+        # two players: nothing happens until both have picked
+        tap('2',*'1234','\r','\r',*'321','\r');health=lambda:shot().crop((0,9,320,17)).tobytes();full=health()
+        tap('a');time.sleep(1);assert health()==full
+        tap('j');time.sleep(1.8);assert health()!=full
+        tap('\x1b','\x1b','\x1b');assert p.poll() is None
         tap('\x1b');assert p.wait(5)==0,p.stdout.read().decode()
         p=start();p.send_signal(signal.SIGTERM);assert p.wait(5)==0
         os.close(keep)
