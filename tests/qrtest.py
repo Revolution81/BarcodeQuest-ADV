@@ -12,7 +12,7 @@ class Cam:
     def start(self):pass
     def capture_array(self):
         target=Image.new('RGB',(640,480),'white')
-        target.paste(qrcode.make(value).convert('RGB'),(90,45))
+        code=qrcode.make(value).convert('RGB');code.thumbnail((430,430));target.paste(code,(90,25))
         Cam.upright=np.asarray(target)
         return Cam.upright[::-1,::-1]  # as the real camera is mounted
     def close(self):Cam.closed=True
@@ -26,4 +26,8 @@ for value,expected in [(b'1234',3),(b'1234',5)]:
     code=scan(threading.Event(),seen.append)
     assert (seen[0]==Cam.upright).all()
     assert Cam.closed and code==value and g.submitCode(code,len(code)) and g.state()==expected
+link=b'https://example.com/ticket?id='+b'8f3kZq71'*40  # 350 characters
+g.press(27);g.press(27);g.press(27);g.press(13);g.press(13);value=link
+code=scan(threading.Event(),lambda f:None)
+assert code==link and g.submitCode(code,len(code)) and g.state()==3
 print('QR image -> decoder -> champion and rival OK')

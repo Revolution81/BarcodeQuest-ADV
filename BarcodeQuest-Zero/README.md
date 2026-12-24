@@ -33,7 +33,7 @@ Hardware reference https://docs.m5stack.com/en/CardputerZero
 
 ## First battle
 
-Open Scanner-test.png on another screen or print it. Cover one code at a time. Scan 1234 for Loga, a rare Wood wyrm with 136 HP. Then scan 321 for your opponent. Typed digits followed by Enter also work. Leading zeros matter. Both editions use the same generator for identical bytes. Use short text codes of up to 96 bytes without embedded NULs. Trailing CR/LF are removed.
+Open Scanner-test.png on another screen or print it. Cover one code at a time. Scan 1234 for Loga, a rare Wood wyrm with 136 HP. Then scan 321 for your opponent. Typed digits followed by Enter also work. Leading zeros matter. Both editions use the same generator for identical bytes. Any text QR code works, however long, as long as the camera can read it. Trailing CR/LF are removed.
 
 In fights and the roster, Z and C move left and right, as on the home screen.
 

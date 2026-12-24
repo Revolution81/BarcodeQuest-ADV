@@ -460,12 +460,12 @@ void randomize(U s){dice.s=s|1;}
 int scanning(){return reading;}
 int audioEvent(){int i=sound;sound=0;return i;}
 int submitCode(const unsigned char* bytes,int n){
- if(!reading||!bytes||n<1||n>98)return 0;
+ if(!reading||!bytes||n<1||n>8000)return 0; // the largest QR code holds 7089 digits
  while(n&&(bytes[n-1]==13||bytes[n-1]==10))--n;
- if(!n||n>96)return 0;
- char tmp[97]={};
- for(int i=0;i<n;i++){if(!bytes[i])return 0;tmp[i]=bytes[i];}
- accept(hash(tmp));return 1;
+ if(!n)return 0;
+ U h=2166136261u; // same result as hash(), without copying the text
+ for(int i=0;i<n;i++){if(!bytes[i])return 0;h=(h^bytes[i])*16777619u;}
+ accept(h|1);return 1;
 }
 void failed(){reading=false;notice=45;}
 Save* dataPtr(){return &book;}
