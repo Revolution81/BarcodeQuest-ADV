@@ -41,4 +41,6 @@ The handheld folders are self-contained. Keep both copies of engine.h in sync. T
 - For the browser build, install the Python package ziglang 0.13.0 and run `cd web && bash wasm.sh`.
 - Run `bash tests/check.sh` from the root with g++, Python 3, pygame, NumPy, qrcode, Pillow and zxing-cpp. This exercises both screen sizes, simulated battles, code handling and the Zero decoder with simulated camera frames.
 
-The ADV firmware compiled with the ESP32 toolchain. Physical hardware, scanner timing, camera and stock Zero OS integration still need device testing.
+The ADV firmware compiled with the ESP32 toolchain. The Zero version runs on a real Cardputer Zero. The ADV version and its scanner still need device testing.
+
+Working on this project? Start with [HANDOFF.md](HANDOFF.md).
