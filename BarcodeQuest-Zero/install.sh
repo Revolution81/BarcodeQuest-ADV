@@ -5,7 +5,15 @@ cd "$(dirname "$0")"
 here=$PWD
 case $here in *[!A-Za-z0-9/._-]*) echo "Move this folder to a path without spaces or symbols."; exit 1;; esac
 sudo apt-get update
-sudo apt-get install -y --no-install-recommends git g++ python3-pygame python3-numpy python3-picamera2 python3-pyzbar libzbar0
+sudo apt-get install -y --no-install-recommends git g++ python3-pygame python3-numpy
+# Camera scanning is optional: a problem here must not stop the game from installing.
+sudo apt-get install -y --no-install-recommends python3-picamera2 || echo "Camera support did not install."
+decoder() { /usr/bin/python3 -c 'import zxingcpp' 2>/dev/null || /usr/bin/python3 -c 'import pyzbar.pyzbar' 2>/dev/null; }
+if ! decoder; then
+  # Debian trixie has no python3-pyzbar package, so it comes from pip.
+  sudo apt-get install -y --no-install-recommends python3-pip libzbar0 || true
+  /usr/bin/python3 -m pip install --user --break-system-packages pyzbar || true
+fi
 echo "Building the game..."
 /usr/bin/python3 game.py --test
 
@@ -33,4 +41,5 @@ try:
 except Exception as exc:
     print('  PROBLEM camera:',exc)
 PY
+if decoder; then echo "  OK      barcode reader"; else echo "  PROBLEM barcode reader (typing digits still works)"; fi
 echo "Done. Open Barcode Quest from the home screen."
