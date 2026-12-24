@@ -7,7 +7,7 @@ _Last updated: 2026-12-24 by Claude_
 
 ## Rules for working here
 
-1. **Work on the `zero-dev` branch.** The user's Cardputer Zero installs from it. `main` is older and has none of the Zero home screen work. Do not merge into `main` without asking the user.
+1. **Work on the `zero-dev` branch.** The user's Cardputer Zero installs from it. `main` is the copy known to work on the real device (last matched on 2026-12-24). Bring it up to date with `zero-dev` only when the user agrees.
 2. Pull before you start. Do not force-push or rewrite history: the Zero updates with a fast-forward pull.
 3. `engine.h` exists twice, in `BarcodeQuest-ADV/BarcodeQuestADV/` and `BarcodeQuest-Zero/engine/`. **The copies must stay identical.**
 4. Run `bash tests/package.sh` before pushing. It rebuilds the downloads and checksums and runs every test. Push only if it passes.
