@@ -13,7 +13,8 @@ class Cam:
     def capture_array(self):
         target=Image.new('RGB',(640,480),'white')
         target.paste(qrcode.make(value).convert('RGB'),(90,45))
-        return np.asarray(target)
+        Cam.upright=np.asarray(target)
+        return Cam.upright[::-1,::-1]  # as the real camera is mounted
     def close(self):Cam.closed=True
 sys.modules['picamera2']=types.SimpleNamespace(Picamera2=Cam)
 g=c.CDLL('BarcodeQuest-Zero/zero.so')
@@ -21,6 +22,8 @@ g.press(13)
 for value,expected in [(b'1234',3),(b'1234',5)]:
     if g.state()==3:g.press(13)
     g.press(13)
-    code=scan(threading.Event(),lambda f:None)
+    seen=[]
+    code=scan(threading.Event(),seen.append)
+    assert (seen[0]==Cam.upright).all()
     assert Cam.closed and code==value and g.submitCode(code,len(code)) and g.state()==expected
 print('QR image -> decoder -> champion and rival OK')

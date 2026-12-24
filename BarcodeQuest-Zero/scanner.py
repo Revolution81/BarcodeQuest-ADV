@@ -1,6 +1,7 @@
 """Native IMX219 scanner. Keep a single owner during fast cancel and retry."""
 import threading
 import time
+import numpy as np
 
 _lock = threading.Lock()
 
@@ -31,7 +32,8 @@ def scan(cancel, preview):
             cam.start()
             deadline = time.monotonic() + 15
             while not cancel.is_set() and time.monotonic() < deadline:
-                frame = cam.capture_array()
+                # The Zero's camera is mounted upside down: turn it 180 degrees.
+                frame = np.ascontiguousarray(cam.capture_array()[::-1, ::-1])
                 if cancel.is_set():
                     break
                 preview(frame)
