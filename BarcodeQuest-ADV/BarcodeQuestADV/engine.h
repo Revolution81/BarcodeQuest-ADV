@@ -10,8 +10,39 @@ using C=uint16_t;
 #include "combat.h"
 #include "pantry.h"
 #include "foodfx.h"
-bool pantry=false,guest=false;
-extern "C" int theme(){return pantry;}
+#include "worlds.h"
+#include "worldfx.h"
+constexpr int worldCount=6;
+int world=0,guest=0;
+const char* titles[]={"ECLIPSE KEEP","EVERYDAY MAYHEM","FARMAGEDDON","OCEAN ODDITIES","CYBER CITY","JURASSIC CHAOS"};
+const C accents[]={0xfe89,0x67f3,0xff86,0x55ff,0xfd1f,0xfc87};
+struct SpeciesInfo {const char *type,*name,*move;};
+const SpeciesInfo newcomers[]={
+ {"ROOSTER","CLUCKOUT","BEAK BARRAGE"},{"TRACTOR","DIESEL","PLOW DRIVER"},
+ {"SCARECROW","HAYWIRE","PITCHFORK RUSH"},{"CARROT","ROOTRIOT","ROOT ROCKET"},
+ {"BULL","STAMPEDE","HORN QUAKE"},{"PIG KNIGHT","SIR OINK","BACON BASH"},
+ {"RAM","RAMBOOM","WOOL WHIRL"},{"CORN","KERNEL","POPCORN VOLLEY"},
+ {"SHARK","BITEWAVE","JAW SURGE"},{"CRAB","SNIPTIDE","PINCER PRESS"},
+ {"JELLYFISH","JOLTIDE","JELLY JOLT"},{"TURTLE","SHELLRON","SHELL SPIN"},
+ {"OCTOPUS","INKBEARD","INK AMBUSH"},{"PUFFER","PUFFPOP","SPIKE SPRAY"},
+ {"SEAHORSE","REEFKING","REEF CYCLONE"},{"LOBSTER","CLAWGUARD","CLAW CRUSH"},
+ {"BOT","RIVET","PISTON PUNCH"},{"TOASTER","CRISPER","TOAST LAUNCH"},
+ {"DRONE","BUZZBYTE","LASER SWARM"},{"MECH WOLF","VOLTFANG","STATIC BITE"},
+ {"TERMINAL","GLITCH","SCREEN TEAR"},{"SAW TANK","RIPSAW","CHAIN GRIND"},
+ {"VEND BOT","VENDOOM","CAN CANNON"},{"NINJA","NULL","PHASE SLICE"},
+ {"T REX","REXRAGE","TYRANT ROAR"},{"TRICERA","TRIHORN","TRIPLE CHARGE"},
+ {"RAPTOR","RAZOR","TALON FRENZY"},{"PTERANODON","SKYFANG","DIVE BOMB"},
+ {"STEGO","SPINEBACK","PLATE STORM"},{"MAMMOTH","TUSKQUAKE","GLACIER STOMP"},
+ {"ANKYLO","CLUBTAIL","BOULDER SWING"},{"SPINOSAUR","SAILJAW","FOSSIL FLOOD"}
+};
+const char* courses[][5]={
+ {"I  BARN","II  MILL","III  HAYLOFT","IV  RODEO","V  HARVEST"},
+ {"I  REEF","II  WRECK","III  STORM","IV  PEARL","V  ATLANTIS"},
+ {"I  SKYLINE","II  FOUNDRY","III  ARCADE","IV  LAB","V  CORE"},
+ {"I  JUNGLE","II  FOSSILS","III  ICE","IV  VOLCANO","V  METEOR"}};
+int slotFor(int id,int k){return (id-2)*8+k;}
+
+extern "C" int theme(){return world;}
 extern "C" int rivalTheme(){return guest;}
 // Capture the cue at resolution. No combat rolls or hidden duel choices are read by the audio backends.
 constexpr int sampleCount=sizeof(combatBank[0]);
@@ -19,7 +50,8 @@ extern "C" int combatRate(){return 12000;}
 extern "C" int combatSize(){return sampleCount;}
 extern "C" const int8_t* combatPCM(int cue){
  if(cue==3)return combatBank[14];
- bool snack=cue>=256; if(snack)cue-=256;
+ if(cue<0||cue>=worldCount*256)return nullptr;
+ int bank=cue/256;cue%=256;
  if(cue<16||cue>=176)return nullptr;
  int id=cue-16, speciesId=id%8, layer=id/8%5;
  // Alternate buffers so the ADV speaker can finish its asynchronous read.
@@ -27,7 +59,7 @@ extern "C" const int8_t* combatPCM(int cue){
  static unsigned slot;
  auto out=pcm[(++slot)&1];
  for(int i=0;i<sampleCount;i++){
-  int s=snack?foodNoise[speciesId][i]:combatBank[speciesId][i];
+  int s=bank>=2?worldNoise[slotFor(bank,speciesId)][i]:bank==1?foodNoise[speciesId][i]:combatBank[speciesId][i];
   if(layer)s=s*4/5+combatBank[7+layer][i]*2/3;
   if((id/40)&1)s+=combatBank[12][i]*2/3;
   if(id>=80)s=s/2+combatBank[13][i];
@@ -62,7 +94,7 @@ const char* snacks[]={"COFFEE","BURGER","CHIPS","SODA","MILK","ROLL","HOT SAUCE"
 const char* nick[]={"CAFFEIND","BEEHEMOTH","CRUNCHER","FIZZKRIEG","MOOLIGAN","REAPER","INFERNO","PEELZILLA"};
 const char* trick[]={"ESPRESSO BLAST","PATTY SLAM","SALT STORM","FIZZ CANNON","CALCIUM CANNON","UNRAVEL","SCOVILLE STRIKE","SLIPSTREAM"};
 struct Fighter{
- bool food;
+ int worldId;
  U seed;
  char name[10];
  int e,rare,hp,at,df,sp,kind,life,gems;
@@ -79,9 +111,18 @@ int matched(U seed,int fallback){
 #endif
 void dress(Fighter &f,int kind){
  f.kind=kind;
- if(f.food){int j=0;while(nick[kind][j]&&j<9){f.name[j]=nick[kind][j];j++;}f.name[j]=0;}
+ if(f.worldId){
+  const char* n=f.worldId==1?nick[kind]:newcomers[slotFor(f.worldId,kind)].name;
+  int j=0;while(j<9&&n[j]){f.name[j]=n[j];j++;}f.name[j]=0;
+ }
 }
-Fighter summon(U seed,bool foodMode=pantry){
+const char* moveName(const Fighter &f){
+ return f.worldId>=2?newcomers[slotFor(f.worldId,f.kind)].move:f.worldId==1?trick[f.kind]:spell[f.e];
+}
+const char* typeName(const Fighter &f){
+ return f.worldId>=2?newcomers[slotFor(f.worldId,f.kind)].type:f.worldId==1?snacks[f.kind]:species[f.kind];
+}
+Fighter summon(U seed,int setting=world){
  Random r{seed};
  Fighter f{};
  f.seed=seed;
@@ -96,9 +137,9 @@ Fighter summon(U seed,bool foodMode=pantry){
  f.sp=(1+r.roll(20))*scale/4;
  f.kind=r.roll(4);
  if(r.roll(2)) f.kind+=4;
- f.food=foodMode;
+ f.worldId=setting;
 #ifdef ZERO
- if(foodMode)f.kind=matched(seed,f.kind);
+ if(setting==1)f.kind=matched(seed,f.kind);
 #endif
  dress(f,f.kind);
  return f;
@@ -107,15 +148,21 @@ struct Save{
  U version,wins,best,crowns,count,seeds[24],seen;
 };
 constexpr U version=0x42510201;
-Save book{version},other{version};
-void swapTheme(){
- Save old=book;book=other;other=old;pantry=!pantry;guest=pantry;
+// Keep the legacy save ABI and give every world a separate 120-byte book.
+Save book{version},shelf[worldCount]={{version},{version},{version},{version},{version},{version}};
+extern "C" Save* worldPtr(int id){
+ if(id<0||id>=worldCount)return nullptr;
+ return id==world?&book:&shelf[id];
 }
-extern "C" Save* eclipsePtr(){return pantry?&other:&book;}
-extern "C" Save* pantryPtr(){return pantry?&book:&other;}
-extern "C" void restoreTheme(int mode){if((mode==1)!=pantry)swapTheme();}
-enum Scene{Home,Scan,Album,Profile,Gate,Fight,Result,Help};
-Scene scene=Home;
+extern "C" Save* eclipsePtr(){return worldPtr(0);}
+extern "C" Save* pantryPtr(){return worldPtr(1);}
+extern "C" void restoreTheme(int mode){
+ if(mode<0||mode>=worldCount)mode=0;
+ if(mode!=world){shelf[world]=book;book=shelf[mode];world=mode;}
+ guest=world;
+}
+enum Scene{Home,Scan,Album,Profile,Gate,Fight,Result,Help,Picker};
+Scene scene=Home,previous=Home;int selection=0;
 Fighter team[2];
 Random dice{1};
 int pos,stage,turn,chosen,phase,age,who,action[2],damage,fx,notice,sound;
@@ -137,9 +184,10 @@ void remember(U s){
  dirty=true;
 }
 void start(U rival){
- team[0]=summon(team[0].seed);team[1]=summon(rival,stage?pantry:guest);
+ team[0]=summon(team[0].seed);team[1]=summon(rival,stage?world:guest);
  if(stage){
-  auto &b=team[1];const int ids[]={0,2,6,3,5,7};const int fair[]={0,0,2,4,6,1};dress(b,pantry?fair[stage]:ids[stage]);
+  auto &b=team[1];const int ids[]={0,2,6,3,5,7};const int fair[]={0,0,2,4,6,1};const int bosses[][5]={{3,7,5,4,2},{5,4,0,2,7},{1,5,6,3,7},{2,1,5,7,0}};
+  dress(b,world>=2?bosses[world-2][stage-1]:world==1?fair[stage]:ids[stage]);
   b.hp=b.life=43+stage*15;b.at=5+stage*3;b.df=2+stage*2;b.sp=stage*3;
   b.rare=0;
  }
@@ -167,7 +215,7 @@ void hit(){
  damage=base*strength*(85+dice.roll(31))*(critical?3:2)/(blocked[1-who]?80000:40000);
  if(damage<1)damage=1;
  if(damage>b.life)damage=b.life;
- b.life-=damage;sound=(a.food?256:0)+16+a.kind+8*(fx==1?a.e+1:0)+40*critical+80*blocked[1-who];
+ b.life-=damage;sound=(a.worldId*256)+16+a.kind+8*(fx==1?a.e+1:0)+40*critical+80*blocked[1-who];
 }
 void move(int m){
  if(phase||!team[0].life||!team[1].life)return;
@@ -211,11 +259,26 @@ void key(int k){
  if(k>='A'&&k<='Z')k+=32;
  if(k==13)k=10;
 #ifdef ZERO
- if(scene==Home&&pantry){
+ if(scene==Home&&world==1){
   if(online==2){online=(k=='y');return;}
   if(k=='o'){online=online?0:2;return;}
  }
 #endif
+ if(scene==Picker){
+  if(k==27||k==96){scene=previous;return;}
+  if(k=='a'||k==','||k==';')selection=(selection+5)%6;
+  if(k=='d'||k=='/'||k=='.'||k=='m')selection=(selection+1)%6;
+  sound=1;
+  if(k==10||(k>='1'&&k<='6')){
+   if(k!=10)selection=k-'1';
+   if(previous==Home){restoreTheme(selection);dirty=true;}else guest=selection;
+   scene=previous;notice=0;sound=2;
+  }
+  return;
+ }
+ if(k=='w'&&(scene==Home||(scene==Gate&&!used&&!reading))){
+  previous=scene;selection=scene==Home?world:guest;scene=Picker;sound=1;return;
+ }
  if(k==27||k==96){
   if(scene==Gate)scene=Profile;
   else if(scene==Fight||scene==Result)scene=Gate;
@@ -226,10 +289,10 @@ void key(int k){
  sound=1;
  switch(scene){
  case Home:
-  if(k=='m'){swapTheme();dirty=true;notice=0;sound=2;}
+  if(k=='m'){restoreTheme((world+1)%worldCount);dirty=true;notice=0;sound=2;}
   if(k=='c')green=!green;
   if(k=='h')scene=Help;
-  if(k==10||k=='2'){guest=pantry;duo=k=='2';newMatch();clearEntry();scene=Scan;}
+  if(k==10||k=='2'){guest=world;duo=k=='2';newMatch();clearEntry();scene=Scan;}
   if(k=='r'){if(book.count){pos=0;scene=Album;}else notice=36;}
   break;
  case Help:if(k==10)scene=Home;break;
@@ -242,12 +305,12 @@ void key(int k){
   if(k>='0'&&k<='9'){reading=false;notice=0;if(used<96){input[used++]=k;input[used]=0;}else overflow=true;}
   if(k==8||k==127){if(overflow)clearEntry();else if(used)input[--used]=0;}
   if(overflow)return;
-  if(k=='m'&&scene==Gate&&!used&&!reading){guest=!guest;sound=2;}
+  if(k=='m'&&scene==Gate&&!used&&!reading){guest=(guest+1)%worldCount;sound=2;}
   if(k=='t'&&scene==Gate&&!used&&!duo){clearEntry();tower(1);}
   if(k=='x'&&!used){dice.next();accept(dice.s|1);}
   if(k==10){if(used){
 #ifdef ZERO
-   if(scene==Gate?guest:pantry)recordGtin((const unsigned char*)input,used,hash(input));
+   if((scene==Gate?guest:world)==1)recordGtin((const unsigned char*)input,used,hash(input));
 #endif
    accept(hash(input));}else reading=!reading;}
   break;
@@ -323,10 +386,13 @@ void box(int x,int y,int w,int h){
 void spark(int x,int y,int r,C c){
  rect(x-r,y,r*2+1,1,c);rect(x,y-r,1,r*2+1,c);dot(x,y,cream);
 }
-void sprite(int k,int x,int foot,bool flip,bool flash=false,bool food=pantry){
+void sprite(int k,int x,int foot,bool flip,bool flash=false,int setting=world){
+ bool food=setting!=0;
  auto src=beast+S*S*k;
  auto index=foodIdx+S*S*k;
- auto pixel=[&](int offset){return food?foodPal[k*256+index[offset]]:src[offset];};
+ auto pixel=[&](int offset){
+  if(setting>=2){int id=slotFor(setting,k);return guestsPal[id*256+guestsIdx[id*S*S+offset]];}
+  return food?foodPal[k*256+index[offset]]:src[offset];};
  if(food||green||arena())for(int j=0;j<S;j++)for(int i=0;i<S;i++)if(pixel(j*S+i)){int u=x-S/2+(flip?S-1-i:i),v=foot-S+j;rect(u-1,v-1,3,3,green?cream:food?cream:0xe619);}
  for(int j=0;j<S;j++)for(int i=0;i<S;i++){
   C p=pixel(j*S+i);if(p){if(green){int l=(p>>11)*6+((p>>5)&63)*5+(p&31)*2;p=l<144?ink:l<215?shade:l<315?mint:cream;}dot(x-S/2+(flip?S-1-i:i),foot-S+j,flash?cream:p);}
@@ -361,13 +427,13 @@ void fight(){
   if(phase&&fx!=2&&i==who&&age<10)x+=d*(age<5?age:10-age)*5;
   if(impact&&i!=who)x-=d*6;
   rect(x-S/3,ground-1,S*2/3,3,ink);
-  int hop=team[i].food&&phase&&i==who&&fx!=2&&age<10?age*(10-age)/3:0;
-  sprite(team[i].kind,x,ground-((tick/9+i)%2)-hop,i,impact&&i!=who&&age<6,team[i].food);
-  if(team[who].food&&phase&&fx!=2&&i!=who&&age>=4&&age<14){
+  int hop=team[i].worldId&&phase&&i==who&&fx!=2&&age<10?age*(10-age)/3:0;
+  sprite(team[i].kind,x,ground-((tick/9+i)%2)-hop,i,impact&&i!=who&&age<6,team[i].worldId);
+  if(team[who].worldId&&phase&&fx!=2&&i!=who&&age>=4&&age<14){
    const C crumb[]={0x92c5,gold,0xff47,blue,cream,cream,red,0xff43};
    for(int j=0;j<9;j++){
     int u=x+(j-4)*(age-2),v=ground-S/2-(age-4)*(14-age)*(1+j%3)/2;
-    rect(u,v,4,4,ink);rect(u,v,3,3,crumb[team[who].kind]);
+    rect(u,v,4,4,ink);rect(u,v,3,3,team[who].worldId==1?crumb[team[who].kind]:accents[team[who].worldId]);
    }
   }
   if(phase&&blocked[i]){
@@ -409,7 +475,7 @@ void fight(){
  if(stage){
   const char* places[]={"","I  MOON GATE","II  CLOISTER","III  CRYPT","IV  FROST","V  ECLIPSE"};
   rect(mid-41,H-25,82,10,ink);const char* stops[]={"","I  DINER","II  ORCHARD","III  STORE","IV  SUNSET","V  FAIR"};
-  center(mid,H-24,pantry?stops[stage]:places[stage],gold);
+  center(mid,H-24,world>=2?courses[world-2][stage-1]:world==1?stops[stage]:places[stage],gold);
  }
  if(duo){
   char s[]="ROUND 1  0-0";s[6]+=bout-1;s[9]+=score[0];s[11]+=score[1];
@@ -434,7 +500,7 @@ void fight(){
    center(x,y,labels[j],chosen==j?ink:j==1&&team[0].gems<3?blue:cream);
   }
  }else{
-  print(5,y,team[who].name,gold);center(mid,y,fx==1?(team[who].food?trick[team[who].kind]:spell[team[who].e]):fx==2?"GUARD":"STRIKE");
+  print(5,y,team[who].name,gold);center(mid,y,fx==1?(moveName(team[who])):fx==2?"GUARD":"STRIKE");
   if(critical)print(W-36,y,"CRIT!",red);else if(fx!=2&&blocked[1-who])print(W-36,y,"BLOCK",blue);
  }
 }
@@ -442,7 +508,12 @@ void draw(){
  int m=W/2,h=H/2;
  rect(0,0,W,H,ink);
  int a=arena();
- if(pantry){
+ int shown=scene==Picker?selection:world;
+ if(shown>=2){
+  int stageMap[]={0,1,2,4,3};
+  int bg=(shown-2)*5+(shown==5?a:stageMap[a]);
+  for(int i=0;i<B*W;i++)pixels[Y*W+i]=sceneryPal[bg*256+sceneryIdx[bg*W*B+i]];
+ }else if(shown==1){
   const int scenes[]={0,1,2,1,3};
   int p=scene==Home?1:scenes[a];
   for(int i=0;i<B*W;i++){
@@ -468,14 +539,26 @@ void draw(){
   if((tick+i*17)%45<4)spark(x,y,2,gold);else dot(x,y,gold);
  }
  int bob=(tick/9)%2;
- if(scene==Home){
-  center(m,4,pantry?"- EVERYDAY MAYHEM -":"- THE ECLIPSE KEEP -",pantry?mint:gold);
+ if(scene==Picker){
+  center(m,4,previous==Home?"CHOOSE YOUR WORLD":"CHOOSE RIVAL WORLD",accents[selection]);
+  int bx=W-132;
+  box(bx,h-46,125,92);
+  for(int j=0;j<6;j++){
+   int y=h-38+14*j;
+   if(j==selection)rect(bx+5,y-2,115,11,accents[j]);
+   print(bx+9,y,num(j+1),j==selection?ink:accents[j]);
+   print(bx+22,y,titles[j],j==selection?ink:cream);
+  }
+  sprite((tick/40)%8,bx/2,ground-bob,false,false,selection);
+  center(m,H-10,"1-6 PICK    A/D VIEW    ENTER CHOOSE");
+ }else if(scene==Home){
+  center(m,4,titles[world],accents[world]);
   sprite(0,S/2+2,ground-bob,false);sprite(1,W-S/2-2,ground-1+bob,true);
   logo("BARCODE",m,Y+9,W==240?3:4);logo("QUEST",m,Y+(W==240?36:43),W==240?4:5);
   box(m-48,ground-7,96,19);center(m,ground-1,notice?"ROSTER EMPTY":"> ENTER START",bob?cream:gold);
-  center(m,H-10,"M THEME  2 DUEL  R LIST  H HELP  C RGB",mint);
+  center(m,H-10,"W WORLDS  2 DUEL  R LIST  H HELP  C RGB",mint);
 #ifdef ZERO
-  if(pantry){
+  if(world==1){
    print(5,4,online==1?"O NET ON":"O NET OFF",gold);
    if(online==2){
     box(m-139,h-33,278,66);
@@ -496,7 +579,9 @@ void draw(){
   const char* err=W==240?"CHECK U173 / I2C OR CODE":"CHECK CAMERA OR CODE";
   center(m,h+8,overflow?"TOO LONG - DEL TO CLEAR":notice?err:reading?(W==240?"U173 SCANNING":"OPENING CAMERA"):used?"ENTER TO SUMMON":prompt,gold);
   rect(m-79,h+31,158,13,ink);
-  center(m,h+34,reading?"ENTER CANCEL":scene==Gate&&!used?(guest?"M RIVAL   EVERYDAY MAYHEM":"M RIVAL   ECLIPSE KEEP"):"OR TYPE DIGITS",cream);
+  if(scene==Gate&&!reading&&!used){
+   print(m-74,h+34,"W RIVAL",accents[guest]);print(m-20,h+34,titles[guest]);
+  }else center(m,h+34,reading?"ENTER CANCEL":"OR TYPE DIGITS",cream);
   center(m,H-10,scene==Gate&&!duo?"T TOWER     X RANDOM":"X RANDOM    ESC BACK",mint);
  }else if(scene==Profile||scene==Album){
   Fighter f=scene==Album?summon(book.seeds[pos]):team[0];
@@ -505,18 +590,18 @@ void draw(){
   sprite(f.kind,W/4-3,ground-bob,false);
   int x=m-10;box(x,h-42,124,87);
   center(x+62,h-34,f.name,f.rare?gold:cream,2);
-  print(x+9,h-14,f.food?snacks[f.kind]:species[f.kind],mint);print(x+78,h-14,element[f.e],tint[f.e]);
+  print(x+9,h-14,typeName(f),mint);print(x+78,h-14,element[f.e],tint[f.e]);
   rect(x+9,h-4,106,1,shade);
   print(x+9,h+2,"HP    AT   DF   SP",gold);
   print(x+9,h+13,num(f.hp));print(x+45,h+13,num(f.at));print(x+75,h+13,num(f.df));print(x+105,h+13,num(f.sp));
-  center(x+62,h+29,f.food?trick[f.kind]:spell[f.e],tint[f.e]);
+  center(x+62,h+29,moveName(f),tint[f.e]);
   if(f.rare){rect(W/4-24,ground,43,10,ink);center(W/4-3,ground+1,"RARE!",gold);}
   center(m,H-10,scene==Album?"A/D BROWSE    ENTER PICK":duo?"ENTER THEN PASS TO PLAYER 2":"ENTER CHALLENGE    ESC HOME");
  }else if(scene==Fight)fight();
  else if(scene==Result&&duo){
   int w=score[0]+score[1]&&team[1].life?1:0;bool over=score[w]==2;
   center(m,4,"- DUEL -",gold);
-  sprite(team[w].kind,W/4-4,ground-bob,false,false,team[w].food);
+  sprite(team[w].kind,W/4-4,ground-bob,false,false,team[w].worldId);
   box(m-12,h-36,126,76);int x=m+51;
   center(x,h-26,w?"PLAYER 2":"PLAYER 1",gold,2);
   char s[]="WINS ROUND 1",t[]="ROUNDS  0-0";
@@ -531,8 +616,8 @@ void draw(){
   center(m,H-10,over?"R REMATCH    ENTER NEW PLAYER 2":"ENTER NEXT ROUND");
  }else if(scene==Result){
   bool won=team[0].life;
-  center(m,4,stage?(pantry?"- COUNTY FAIR -":"- ECLIPSE KEEP -"):"- DUEL -",gold);
-  sprite(team[!won].kind,W/4-4,ground-bob,false,false,team[!won].food);
+  center(m,4,stage?titles[world]:"- DUEL -",gold);
+  sprite(team[!won].kind,W/4-4,ground-bob,false,false,team[!won].worldId);
   box(m-12,h-36,126,76);int x=m+51;
   center(x,h-26,won?(stage==5?"CROWNED":"VICTORY"):"DEFEAT",won?gold:red,2);
   print(x-46,h-3,"WINS");print(x-9,h-3,num(book.wins));
@@ -570,7 +655,7 @@ int submitCode(const unsigned char* bytes,int n){
  U h=2166136261u; // same result as hash(), without copying the text
  for(int i=0;i<n;i++){if(!bytes[i])return 0;h=(h^bytes[i])*16777619u;}
 #ifdef ZERO
- if(scene==Gate?guest:pantry)recordGtin(bytes,n,h|1);
+ if((scene==Gate?guest:world)==1)recordGtin(bytes,n,h|1);
 #endif
  accept(h|1);return 1;
 }
@@ -578,10 +663,11 @@ void failed(){reading=false;notice=45;}
 Save* dataPtr(){return &book;}
 int dataSize(){return sizeof(book);}
 void validate(){
- if(other.version!=version||other.count>24)other=Save{version};
- for(unsigned i=0;i<other.count;i++)if(!(other.seeds[i]&1)){other=Save{version};break;}
- if(book.version!=version||book.count>24)book=Save{version};
- for(unsigned i=0;i<book.count;i++)if(!(book.seeds[i]&1)){book=Save{version};break;}
+ for(int j=0;j<worldCount;j++){
+  Save &b=*worldPtr(j);
+  if(b.version!=version||b.count>24)b=Save{version};
+  for(unsigned i=0;i<b.count;i++)if(!(b.seeds[i]&1)){b=Save{version};break;}
+ }
 }
 #ifdef ZERO
 U lastGtinSeed;
@@ -599,7 +685,7 @@ void applyMatch(U seed,int k){
  int j=nextKind++%128;
  knownSeeds[j]=seed;knownKinds[j]=k;
  if(scene==Profile||scene==Gate){
-  if(team[0].food&&team[0].seed==seed)dress(team[0],k);
+  if(team[0].worldId==1&&team[0].seed==seed)dress(team[0],k);
  }
 }
 #endif

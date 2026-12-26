@@ -4,6 +4,7 @@
 #include "engine.h"
 
 Preferences saves;
+const char* saveNames[]={"eclipse","pantry","farm","ocean","cyber","jurassic"};
 M5UnitQRCodeI2C reader;
 bool active=false;
 uint32_t deadline, lastFrame;
@@ -13,9 +14,9 @@ void setup(){
  M5Cardputer.Display.setRotation(1);
  M5Cardputer.Display.setSwapBytes(true);
  saves.begin("bquest",false);
- saves.getBytes("eclipse",&quest::book,sizeof quest::book);
- saves.getBytes("pantry",quest::pantryPtr(),sizeof quest::book);
- quest::restoreTheme(saves.getBool("mayhem",false));
+ for(int i=0;i<quest::worldCount;i++)
+  saves.getBytes(saveNames[i],quest::worldPtr(i),sizeof quest::book);
+ quest::restoreTheme(saves.getUChar("world",saves.getBool("mayhem",false)?1:0));
  quest::validate();
  quest::randomize(esp_random());
  M5Cardputer.Speaker.setVolume(55);
@@ -39,8 +40,8 @@ void loop(){
  }
  if(active&&!quest::reading){reader.setDecodeTrigger(false);active=false;}
  if(quest::changed()){
-  saves.putBytes(quest::theme()?"pantry":"eclipse",&quest::book,sizeof quest::book);
-  saves.putBool("mayhem",quest::theme());
+  saves.putBytes(saveNames[quest::theme()],&quest::book,sizeof quest::book);
+  saves.putUChar("world",quest::theme());
  }
  if(millis()-lastFrame<40){delay(1);return;}
  lastFrame=millis();
