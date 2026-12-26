@@ -121,7 +121,7 @@ def frame():
         pg.draw.rect(surface,ink,rect.inflate(2,2),1)
         # Brackets show the priority strip without covering the bars.
         for side in (-1,1):
-            x=160+side*(rect.width*7//32)
+            x=160+side*(rect.width*11//64)
             for vertical in (-1,1):
                 y=74+vertical*18
                 for color,width in [((0,0,0),4),(ink,2)]:

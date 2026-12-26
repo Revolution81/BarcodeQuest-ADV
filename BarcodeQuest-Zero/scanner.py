@@ -25,7 +25,7 @@ def reader():
     if _lib is None:
         from build_zero import build
         lib = C.CDLL(str(build()))
-        lib.readBlurry.restype = C.c_float
+        lib.readBlurry.restype = C.c_int
         lib.readBlurry.argtypes = [C.c_void_p, C.c_int, C.c_char_p, C.POINTER(C.c_float)]
         _lib = lib
     return _lib
@@ -96,10 +96,8 @@ def read_blurred(gray, cancel=None):
                 return b'', False
             p = np.ascontiguousarray(line[::-1]) if flip else line
             code = C.create_string_buffer(14)
-            info = (C.c_float*4)()
-            error = lib.readBlurry(p.ctypes.data, len(p), code, info)
-            # The best match must be good, and clearly better than the runner-up.
-            if error < .11 and error < .86*info[0]:
+            info = (C.c_float*5)()
+            if lib.readBlurry(p.ctypes.data, len(p), code, info):
                 code = code.value
                 votes[code] = votes.get(code, 0) + 1
                 turned = flip

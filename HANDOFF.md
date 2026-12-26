@@ -7,7 +7,7 @@ _Last updated: 2026-12-26 by Claude_
 
 ## Rules for working here
 
-1. **Work on the `zero-dev` branch.** The user's Cardputer Zero installs from it. `main` is the copy known to work on the real device (last matched on 2026-12-24). Bring it up to date with `zero-dev` only when the user agrees.
+1. **Work on the `zero-dev` branch.** The user's Cardputer Zero installs from it. `main` is the copy known to work on the real device (last updated 2026-12-26 to the version that first scanned a product). Bring it up to date with `zero-dev` only when the user agrees.
 2. Pull before you start. Do not force-push or rewrite history: the Zero updates with a fast-forward pull.
 3. `engine.h` exists twice, in `BarcodeQuest-ADV/BarcodeQuestADV/` and `BarcodeQuest-Zero/engine/`. **The copies must stay identical.**
 4. Run `bash tests/package.sh` before pushing. It rebuilds the downloads and checksums and runs every test. Push only if it passes.
@@ -56,8 +56,8 @@ Prioritize the Zero and keep updates installable directly from the device.
 - The camera is mounted upside down, so `scanner.py` turns frames 180 degrees.
 - **Product barcode scanning works on the device since `a4ec1cc`** (first confirmed 2026-12-26 with a PEZ pack). It failed with the 640x480 and 1536x864 versions. Likely cause (not proven with a real photo): the lens has a fixed focus and is very soft up close, and the old viewfinder made people hold the code about 3 inches away.
   - Ordinary readers, sharpening and Wiener deblurring all stop at a blur about 2 thin bars wide. Do not spend more time on those.
-  - `blurry.h` guesses digits, blurs them like the lens, and compares. In simulation it reads blur over 4 bars wide. It handles EAN-13 and UPC-A only, not UPC-E (small soda cans) or EAN-8.
-  - Keep: 1920x1080 (unscaled detail), the zoomed viewfinder (a code should span the marks at about 12 inches), and needing two strips or frames to agree.
+  - `blurry.h` guesses digits, blurs them like the lens, and compares. In simulation it reads blur over 4 bars wide. It handles EAN-13, UPC-A and UPC-E (small soda cans), not EAN-8.
+  - Keep: 1920x1080 (unscaled detail), the zoomed viewfinder (a code spans the marks at about 12 inches, the distance that worked for the user), and needing two strips or frames to agree.
   - ZBar must return UPC-A as 13 digits. Adding UPCA or UPCE to its symbol list changes the text, and so the fighter.
   - A failed scan saves the view to `~/barcodequest-scan.png`. **Ask the user for that photo before guessing again.**
 - The system is Debian trixie, which has no `python3-pyzbar` package. `install.sh` uses pip. Optional packages must never stop the install.

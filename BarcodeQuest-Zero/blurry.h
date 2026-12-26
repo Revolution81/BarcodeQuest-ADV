@@ -1,4 +1,4 @@
-// Reads EAN-13 and UPC-A bars that are too blurred for an edge-based decoder.
+// Reads EAN-13, UPC-A and UPC-E bars that are too blurred for an edge-based decoder.
 // It never looks for edges. It guesses digits, blurs them the way the lens
 // would, and keeps the guesses that best match the measured brightness.
 #include <algorithm>
@@ -8,10 +8,14 @@
 namespace blurry {
 const int S=2,PAD=4,N=95; // samples per module, quiet modules used on each side
 const char* Lc[]={"0001101","0011001","0010011","0111101","0100011","0110001","0101111","0111011","0110111","0001011"};
-const int parity[]={0,11,13,14,19,25,28,21,22,26}; // G digits, first digit is the high bit
+// Which digits use the G pattern, first digit in the high bit. In EAN-13 this
+// spells the leading digit, in UPC-E (small cans) it spells the check digit.
+const int eanParity[]={0,11,13,14,19,25,28,21,22,26},upceParity[]={56,52,50,49,44,38,35,42,41,37};
+struct Kind{int modules,digits;const int*parity;bool upce;int total()const{return (modules+2*PAD)*S;}};
+const Kind EAN{95,12,eanParity,false},UPCE{51,6,upceParity,true};
 const int TOTAL=(N+2*PAD)*S,WIN=14+2*PAD*S+4;
 struct Path{float e;signed char d[12];int g;float tail[WIN];};
-struct Result{float e=9,second=9;char code[14]={};float xl=0,xr=0,blur=0;};
+struct Result{float e=9,second=9;char code[14]={};bool sure=false;float xl=0,xr=0,blur=0;};
 struct Fit{float left,right,contrast;};
 unsigned char pat[3][10][7];bool ready;
 void init(){
@@ -50,9 +54,22 @@ struct Kernel{
   for(int j=-r;j<S+r;j++){int o=m*S+r+j;if(o>=0&&o<n)out[o]+=k[j+(PAD+1)*S];}
  }
 };
+// Writes the 13 digits behind a short code. False if its check digit is wrong.
+bool expand(const signed char*d,int check,char*out){
+ int v[12]={0,d[0],d[1]};
+ if(d[5]<3){v[3]=d[5];v[8]=d[2];v[9]=d[3];v[10]=d[4];}
+ else{v[3]=d[2];if(d[5]==3){v[9]=d[3];v[10]=d[4];}
+  else{v[4]=d[3];if(d[5]==4)v[10]=d[4];else{v[5]=d[4];v[10]=d[5];}}}
+ int sum=0;for(int i=0;i<11;i++)sum+=v[i]*(i%2?1:3);
+ if((sum+check)%10)return false;
+ v[11]=check;
+ if(out){out[0]='0';for(int i=0;i<12;i++)out[i+1]='0'+v[i];out[13]=0;}
+ return true;
+}
+int leading(const Kind&F,int g){int i=0;while(i<9&&F.parity[i]!=g)i++;return i;}
 struct Pick{float e;short from;signed char set,d;};
 // Digits are added left to right. limit stops hopeless guesses early.
-bool decode(const float*sig,const Kernel&K,int beam,std::vector<Path>&out,float limit=1e9){
+bool decode(const Kind&F,const float*sig,const Kernel&K,int beam,std::vector<Path>&out,float limit=1e9){
  static thread_local std::vector<Path> cur,next;static thread_local std::vector<Pick> picks;
  const int r=K.r;Path z;std::memset(&z,0,sizeof z);
  // tail[0] is sample done: r samples before the next digit
@@ -62,7 +79,7 @@ bool decode(const float*sig,const Kernel&K,int beam,std::vector<Path>&out,float 
   for(int s=0;s<done;s++){float v=s>=off?t[s-off]:0;v-=sig[s];z.e+=v*v;}
   for(int i=0;i<2*r&&done+i-off<int(sizeof t/sizeof*t);i++)z.tail[i]=t[done+i-off];}
  cur.assign(1,z);
- for(int k=0;k<12;k++){
+ for(int k=0;k<F.digits;k++){
   if(k==6){ // the center guard, 01010
    float g[WIN]={};K.add(g,1,WIN);K.add(g,3,WIN);
    for(auto&p:cur){
@@ -78,14 +95,14 @@ bool decode(const float*sig,const Kernel&K,int beam,std::vector<Path>&out,float 
    if(p.e>limit)continue;
    float diff[7*S];for(int i=0;i<7*S;i++)diff[i]=p.tail[i]-sig[done+i];
    for(int set=k<6?0:2;set<(k<6?2:3);set++){
-    if(k<6){int g=p.g*2+set;bool ok=false;for(int q:parity)ok|=(q>>(5-k))==g;if(!ok)continue;}
+    if(k<6){int g=p.g*2+set;bool ok=false;for(int i=0;i<10;i++)ok|=(F.parity[i]>>(5-k))==g;if(!ok)continue;}
     int lo=0,hi=10;
     if(k==11){ // the last digit is fixed by the others
-     int first=0;while(parity[first]!=p.g)first++;
-     int s=first;for(int i=0;i<11;i++)s+=p.d[i]*(i%2?1:3);
+     int s=leading(F,p.g);for(int i=0;i<11;i++)s+=p.d[i]*(i%2?1:3);
      lo=(10-s%10)%10;hi=lo+1;
     }
     for(int d=lo;d<hi;d++){
+     if(F.upce&&k==5){signed char all[6];std::memcpy(all,p.d,6);all[5]=d;if(!expand(all,leading(F,p.g*2+set),nullptr))continue;}
      const float*q=K.digit[set][d];float e=0;
      for(int i=0;i<7*S;i++){float v=diff[i]+q[i];e+=v*v;}
      picks.push_back({p.e+e,short(c),(signed char)set,(signed char)d});
@@ -103,33 +120,34 @@ bool decode(const float*sig,const Kernel&K,int beam,std::vector<Path>&out,float 
   }
   cur.swap(next);done+=7*S;m+=7;
  }
- float g[WIN]={};K.add(g,0,WIN);K.add(g,2,WIN);
- for(auto&p:cur)for(int i=0;done+i<TOTAL;i++){float v=(i<WIN?p.tail[i]+g[i]:0)-sig[done+i];p.e+=v*v;}
+ float g[WIN]={};
+ if(F.upce)for(int i:{1,3,5})K.add(g,i,WIN);else for(int i:{0,2})K.add(g,i,WIN);
+ for(auto&p:cur)for(int i=0;done+i<F.total();i++){float v=(i<WIN?p.tail[i]+g[i]:0)-sig[done+i];p.e+=v*v;}
  std::sort(cur.begin(),cur.end(),[](const Path&a,const Path&b){return a.e<b.e;});
  out=cur;return out[0].e<=limit;
 }
 // The full brightness pattern for one guess.
-void render(const Path&p,const Kernel&K,float*v){
+void render(const Kind&F,const Path&p,const Kernel&K,float*v){
  static thread_local float t[TOTAL+64];std::fill(t,t+TOTAL+64,0.f);
  auto bar=[&](int m){K.add(t,m+PAD,TOTAL+64);};
- for(int m:{0,2,46,48,92,94})bar(m);
- for(int k=0;k<12;k++){int c=k<6?(p.g>>(5-k)&1):2,at=k<6?3+7*k:50+7*(k-6);for(int i=0;i<7;i++)if(pat[c][(int)p.d[k]][i])bar(at+i);}
+ if(F.upce)for(int m:{0,2,46,48,50})bar(m);else for(int m:{0,2,46,48,92,94})bar(m);
+ for(int k=0;k<F.digits;k++){int c=k<6?(p.g>>(5-k)&1):2,at=k<6?3+7*k:50+7*(k-6);for(int i=0;i<7;i++)if(pat[c][(int)p.d[k]][i])bar(at+i);}
  for(int s=0;s<TOTAL;s++)v[s]=t[s+K.r];
 }
-void sample(const float*p,int w,float xl,float xr,const Fit&f,float*sig){
- float mod=(xr-xl)/N;
- for(int s=0;s<TOTAL;s++){
+void sample(const Kind&F,const float*p,int w,float xl,float xr,const Fit&f,float*sig){
+ float mod=(xr-xl)/F.modules;
+ for(int s=0;s<F.total();s++){
   float t=(s+.5f)/S-PAD,x=std::min(std::max(xl+t*mod-.5f,0.f),w-1.01f);int i=x;
-  float v=p[i]+(p[i+1]-p[i])*(x-i),white=f.left+(f.right-f.left)*t/N;
+  float v=p[i]+(p[i+1]-p[i])*(x-i),white=f.left+(f.right-f.left)*t/F.modules;
   sig[s]=(white-v)/f.contrast;
  }
 }
 // Improve brightness and contrast from the best guess (least squares, 3 unknowns).
-void refit(const Path&p,const float*sig,const Kernel&K,Fit&f){
+void refit(const Kind&F,const Path&p,const float*sig,const Kernel&K,Fit&f){
  double A[3][4]={};
- float pred[TOTAL];render(p,K,pred);
- for(int s=0;s<TOTAL;s++){
-  float v=pred[s],t=((s+.5f)/S-PAD)/N;
+ float pred[TOTAL];render(F,p,K,pred);
+ for(int s=0;s<F.total();s++){
+  float v=pred[s],t=((s+.5f)/S-PAD)/F.modules;
   double r[4]={1-t,t,v,sig[s]};
   for(int i=0;i<3;i++)for(int j=0;j<4;j++)A[i][j]+=r[i]*r[j];
  }
@@ -139,16 +157,16 @@ void refit(const Path&p,const float*sig,const Kernel&K,Fit&f){
  f.left-=a*f.contrast;f.right-=b*f.contrast;f.contrast*=c;
 }
 struct Trial{float e,xl,xr,b;Fit f;};
-Result fit(const float*p,int w,float xl,float xr,Fit f0){
+Result fit(const Kind&F,const float*p,int w,float xl,float xr,Fit f0){
  init();Result best;std::vector<Path> out;std::vector<Trial> tr;float sig[TOTAL];
- const size_t KEEP=5;float mod=(xr-xl)/N,limit=1e9;
+ const size_t KEEP=5;float mod=(xr-xl)/F.modules,limit=1e9;
  auto better=[](const Trial&a,const Trial&b){return a.e<b.e;};
  for(float b:{2.5f,1.8f,3.2f,1.f,3.9f,4.6f}){
   Kernel K(b);
   for(int i=-2;i<=3;i++)for(int j=-2;j<=3;j++){
    Trial t{0,xl+i*.45f*mod,xr-j*.45f*mod,b,f0};
-   sample(p,w,t.xl,t.xr,t.f,sig);
-   if(!decode(sig,K,3,out,limit))continue;
+   sample(F,p,w,t.xl,t.xr,t.f,sig);
+   if(!decode(F,sig,K,3,out,limit))continue;
    t.e=out[0].e;tr.push_back(t);
    std::sort(tr.begin(),tr.end(),better);
    if(tr.size()>=KEEP){tr.resize(KEEP);limit=tr.back().e;}
@@ -168,21 +186,21 @@ Result fit(const float*p,int w,float xl,float xr,Fit f0){
     if(m==5)n.b=std::max(.6f,n.b-db);
     if(m==6)n.b=std::min(5.6f,n.b+db);
     Kernel K(n.b);
-    sample(p,w,n.xl,n.xr,n.f,sig);if(!decode(sig,K,6,out))continue;
-    refit(out[0],sig,K,n.f);sample(p,w,n.xl,n.xr,n.f,sig);
-    if(!decode(sig,K,12,out,t.e))continue;
+    sample(F,p,w,n.xl,n.xr,n.f,sig);if(!decode(F,sig,K,6,out))continue;
+    refit(F,out[0],sig,K,n.f);sample(F,p,w,n.xl,n.xr,n.f,sig);
+    if(!decode(F,sig,K,12,out,t.e))continue;
     n.e=out[0].e;t=n;
    }
    step*=.6f;db*=.6f;
    // Give up on starting points that are clearly not converging.
-   if(best.e<1&&std::sqrt(t.e/TOTAL)>best.e*2)break;
+   if(best.e<1&&std::sqrt(t.e/F.total())>best.e*2)break;
   }
-  Kernel K(t.b);sample(p,w,t.xl,t.xr,t.f,sig);if(!decode(sig,K,64,out))continue;
-  float rms=std::sqrt(out[0].e/TOTAL);
+  Kernel K(t.b);sample(F,p,w,t.xl,t.xr,t.f,sig);if(!decode(F,sig,K,64,out))continue;
+  float rms=std::sqrt(out[0].e/F.total());
   if(rms<best.e){
-   best.e=rms;best.second=out.size()>1?std::sqrt(out[1].e/TOTAL):9;
-   int first=0;while(parity[first]!=out[0].g)first++;
-   best.code[0]='0'+first;for(int i=0;i<12;i++)best.code[i+1]='0'+out[0].d[i];
+   best.e=rms;best.second=out.size()>1?std::sqrt(out[1].e/F.total()):9;
+   if(F.upce)expand(out[0].d,leading(F,out[0].g),best.code);
+   else{best.code[0]='0'+leading(F,out[0].g);for(int i=0;i<12;i++)best.code[i+1]='0'+out[0].d[i];}
    best.xl=t.xl;best.xr=t.xr;best.blur=t.b;
   }
  }
@@ -206,29 +224,38 @@ void margins(const float*p,int w,int from,int dir,std::vector<Edge>&out){
  }
  // Longest first, but always keep the two nearest long enough to be a margin.
  std::vector<Edge> near;
- for(auto&e:out)if(e.run>=6&&std::abs(e.x-from)>57&&near.size()<2)near.push_back(e);
+ for(auto&e:out)if(e.run>=6&&std::abs(e.x-from)>30&&near.size()<2)near.push_back(e);
  std::sort(out.begin(),out.end(),[](const Edge&a,const Edge&b){return a.run>b.run;});
  if(out.size()>3)out.resize(3);
  for(auto&e:near){bool have=false;for(auto&o:out)have|=o.x==e.x;if(!have)out.push_back(e);}
 }
 Result read(const float*p,int w){
  std::vector<Edge> l,r;margins(p,w,w/2,-1,l);margins(p,w,w/2,1,r);
- Result best;
- for(auto&a:l)for(auto&b:r){
-  float width=b.x-a.x;
-  if(width<115||a.run<width*.035f||b.run<width*.035f)continue;
-  float mean=0,white=(a.white+b.white)/2;int n=0;
-  for(int x=a.x;x<=b.x;x++){mean+=p[x];n++;}
-  float c=(white-mean/n)*95/45;
-  if(c<white*.12f)continue;
-  Result q=fit(p,w,a.x,b.x,{a.white,b.white,c});
-  if(q.e<best.e)best=q;
-  if(best.e<.08f&&best.e<.7f*best.second)return best;
+ // A match must be close, and clearly better than the runner-up. Short codes
+ // hold less to compare, so they have to pass a stricter test.
+ for(const Kind*F:{&EAN,&UPCE}){
+  Result best;
+  for(auto&a:l)for(auto&b:r){
+   float width=b.x-a.x;
+   if(width<1.2f*F->modules||width>8*F->modules)continue;
+   float quiet=width*3.3f/F->modules;
+   if(a.run<quiet||b.run<quiet)continue;
+   float mean=0,white=(a.white+b.white)/2;int n=0;
+   for(int x=a.x;x<=b.x;x++){mean+=p[x];n++;}
+   float c=(white-mean/n)*2.1f;
+   if(c<white*.12f)continue;
+   Result q=fit(*F,p,w,a.x,b.x,{a.white,b.white,c});
+   if(q.e<best.e)best=q;
+   if(best.e<.08f&&best.e<.7f*best.second)break;
+  }
+  best.sure=F->upce?best.e<.075f&&best.e<.72f*best.second&&best.blur<4.2f:best.e<.11f&&best.e<.86f*best.second;
+  if(best.sure)return best;
  }
- return best;
+ return Result();
 }
 }
-extern "C" float readBlurry(const float*p,int w,char*code,float*info){
+// Returns 1 and the 13 digits, or 0. info: error, runner-up error, left, right, blur.
+extern "C" int readBlurry(const float*p,int w,char*code,float*info){
  auto r=blurry::read(p,w);std::memcpy(code,r.code,14);
- info[0]=r.second;info[1]=r.xl;info[2]=r.xr;info[3]=r.blur;return r.e;
+ info[0]=r.e;info[1]=r.second;info[2]=r.xl;info[3]=r.xr;info[4]=r.blur;return r.sure;
 }

@@ -39,7 +39,7 @@ The Zero scans the middle of a 1920×1080 picture at full detail and shows it in
 
 For product labels, keep the center of the bars between the brackets with blank space on both sides. Try moving back slowly if the thin lines blend together. On round bottles turn the label toward the lens and avoid reflected light. The hints rotate on a timer. They do not measure focus.
 
-A second reader handles blurred UPC-A and EAN-13 product codes by comparing the picture with how each digit would look through a soft lens. Two strips of the label, or two pictures, must agree. It does not cover UPC-E, the short code on small soda cans.
+A second reader handles blurred UPC-A, UPC-E and EAN-13 product codes by comparing the picture with how each digit would look through a soft lens. Two strips of the label, or two pictures, must agree.
 
 If no preview opens, check the terminal message and run /usr/bin/python3 -c "from picamera2 import Picamera2; print(Picamera2.global_camera_info())" to check for IMX219. Close other camera apps.
 

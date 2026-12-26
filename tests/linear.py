@@ -12,7 +12,19 @@ ORDER = 'LLLLLL LLGLGG LLGGLG LLGGGL LGLLGG LGGLLG LGGGLL LGLGLG LGLGGL LGGLGL'.
 CURVE = np.interp(np.arange(65536), scanner._x, scanner._y) / 257
 
 
+SHORT = 'GGGLLL GGLGLL GGLLGL GGLLLG GLGGLL GLLGGL GLLLGG GLGLGL GLGLLG GLLGLG'.split()
+
+
+def expand(d):
+    """The 13 digits behind a six digit UPC-E, as on small soda cans."""
+    a = '0' + {'0': d[:2]+'00000'+d[2:5], '1': d[:2]+'10000'+d[2:5], '2': d[:2]+'20000'+d[2:5],
+               '3': d[:3]+'00000'+d[3:5], '4': d[:4]+'00000'+d[4]}.get(d[5], d[:5]+'0000'+d[5])
+    return '0' + a + str(-sum(int(c)*(1 if i % 2 else 3) for i, c in enumerate(a)) % 10)
+
+
 def bars(code):
+    if len(code) == 6:
+        return '101' + ''.join((L if p == 'L' else G)[int(c)] for p, c in zip(SHORT[int(expand(code)[-1])], code)) + '010101'
     left = ''.join((L if p == 'L' else G)[int(c)] for p, c in zip(ORDER[int(code[0])], code[1:7]))
     return '101' + left + '01010' + ''.join(R[int(c)] for c in code[7:]) + '101'
 
@@ -23,12 +35,13 @@ def photo(rng, code, pixels, blur, angle):
     y, x = np.mgrid[0:2*h, 0:2*w].astype(np.float32) / 2
     x, y = x-w/2-rng.uniform(-9, 9), y-h/2-rng.uniform(-9, 9)
     t = np.radians(angle)
-    u, v = (x*np.cos(t)+y*np.sin(t))/pixels + 47.5, (y*np.cos(t)-x*np.sin(t))/pixels
     bits = np.array([int(c) for c in bars(code)])
+    n = len(bits)
+    u, v = (x*np.cos(t)+y*np.sin(t))/pixels + n/2, (y*np.cos(t)-x*np.sin(t))/pixels
     k = np.floor(u).astype(int)
-    im = np.where((k >= 0) & (k < 95) & (abs(v) < 30) & (bits[k.clip(0, 94)] > 0), 9., 110.)
-    im = np.where((abs(u-47.5) > 58) | (abs(v) > 42), 110+40*np.sin(u*.21)*np.cos(v*.17), im)
-    n = max(1, int(np.ceil(blur*pixels)))
+    im = np.where((k >= 0) & (k < n) & (abs(v) < 30) & (bits[k.clip(0, n-1)] > 0), 9., 110.)
+    im = np.where((abs(u-n/2) > n/2+10) | (abs(v) > 42), 110+40*np.sin(u*.21)*np.cos(v*.17), im)
+    n = max(1, int(np.ceil(blur*pixels)))  # blur disc radius
     b, a = np.mgrid[-n:n+1, -n:n+1]
     disc = np.clip(blur*pixels+.5-np.hypot(a, b), 0.01*(a*b == 0)*(a+b == 0), 1)
     kernel = np.zeros_like(im)
@@ -61,6 +74,21 @@ for pixels in (1.7, 2.4, 3.3, 4.2):
             good += bool(got)
 print(f'Soft lens: {good}/{total} product labels read, none wrong ({(time.time()-began)/total:.2f}s each)')
 assert good >= total*.93
+
+good = total = 0
+for pixels in (2, 2.8, 4):
+    for blur in (0, 2, 3, 3.8):
+        for angle in (0, 90):
+            code = ''.join(map(str, rng.integers(0, 10, 6)))
+            reader = scanner.Reader()
+            got = b''
+            for _ in range(3):
+                got = got or reader.read(photo(rng, code, pixels, blur, angle), cancel)
+            assert got in (b'', expand(code).encode()), (got, code, pixels, blur, angle)
+            total += 1
+            good += bool(got)
+print(f'Short codes: {good}/{total} read, none wrong')
+assert good >= total*.9
 
 # EAN-8 still comes from the ordinary reader, and must be seen twice.
 bits = '1010011001001001101111010100011010101001110101000010001001110010101'
