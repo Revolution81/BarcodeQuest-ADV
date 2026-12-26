@@ -1,8 +1,5 @@
 """Zero launcher. Uses the same game engine as the ADV."""
-import argparse, ctypes as C, os, pathlib, signal, sys, time, subprocess, threading, json, queue
-import pygame as pg
-import numpy as np
-import zero_io
+import argparse, ctypes as C, os, pathlib, signal, sys, time, threading, json, queue
 root=pathlib.Path(__file__).resolve().parent
 parser=argparse.ArgumentParser()
 parser.add_argument('--dmg',action='store_true')
@@ -11,9 +8,11 @@ parser.add_argument('--fb',nargs='?',const='auto',help='Draw on the built-in LCD
 parser.add_argument('--scale',type=int,default=1)
 parser.add_argument('--test',action='store_true')
 args=parser.parse_args()
-lib=root/'zero.so'
-if not lib.exists() or any(p.stat().st_mtime>lib.stat().st_mtime for p in [root/'core.cpp',*root.glob('engine/*.h')]):
-    subprocess.run(['g++','-std=c++17','-O2','-shared','-fPIC','-DZERO','core.cpp','-o',str(lib)],check=True,cwd=root)
+from build_zero import build
+lib=build()
+import pygame as pg
+import numpy as np
+import zero_io
 g=C.CDLL(str(lib))
 g.render.restype=g.dataPtr.restype=C.c_void_p
 g.randomize(int(time.time()*1000)&0x7fffffff)

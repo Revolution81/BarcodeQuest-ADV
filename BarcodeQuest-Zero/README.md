@@ -2,6 +2,15 @@
 
 For the standard Linux Cardputer Zero with the IMX219 sensor. No U173, Grove connection or external webcam is needed. The Lite model lacks this camera.
 
+## If an update stops
+
+Check the last line in BQ Update. During download the updater shows Git progress. After that, packing and compiling work offline. The Zero packs the graphics and samples separately to keep compiler memory low. The previous shared library stays in place until compilation completes. New updater runs log to `~/bq-update.log`. The first update from an older version still uses the old updater and its `/tmp/bq-test.log` for that run.
+
+If the network drops before the download completes, you can try the new game offline with an existing installation. Download [the Zero ZIP](https://github.com/Revolution81/Cardputer-BarcodeQuest/raw/refs/heads/zero-dev/downloads/BarcodeQuest-Zero-Camera.zip) on another device and copy it to your Zero home folder. Run these commands in the Zero terminal. They leave the installed folder and icons alone and use the same saved rosters.
+
+    trial=$(mktemp -d)
+    python3 -m zipfile -e ~/BarcodeQuest-Zero-Camera.zip "$trial" && bash "$trial/BarcodeQuest-Zero/play.sh" --fb
+
 ## Install
 
 In the Zero's terminal or over SSH, on Wi-Fi:
