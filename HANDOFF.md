@@ -54,7 +54,7 @@ Prioritize the Zero and keep updates installable directly from the device.
 - Do not use `/sys/class/graphics/<name>` to size the screen: the launcher may pass `/dev/fb_lcd`. Use ioctl.
 - F/X/Z/C are the arrow keys. Backtick is key code 69. Holding Esc for 3 seconds sends SIGTERM.
 - The camera is mounted upside down, so `scanner.py` turns frames 180 degrees.
-- **Product barcode scanning failed on the device** with the 640x480 and 1536x864 versions. Likely cause (not yet proven with a real photo): the lens has a fixed focus and is very soft up close, and the old viewfinder made people hold the code about 3 inches away.
+- **Product barcode scanning works on the device since `a4ec1cc`** (first confirmed 2026-12-26 with a PEZ pack). It failed with the 640x480 and 1536x864 versions. Likely cause (not proven with a real photo): the lens has a fixed focus and is very soft up close, and the old viewfinder made people hold the code about 3 inches away.
   - Ordinary readers, sharpening and Wiener deblurring all stop at a blur about 2 thin bars wide. Do not spend more time on those.
   - `blurry.h` guesses digits, blurs them like the lens, and compares. In simulation it reads blur over 4 bars wide. It handles EAN-13 and UPC-A only, not UPC-E (small soda cans) or EAN-8.
   - Keep: 1920x1080 (unscaled detail), the zoomed viewfinder (a code should span the marks at about 12 inches), and needing two strips or frames to agree.
