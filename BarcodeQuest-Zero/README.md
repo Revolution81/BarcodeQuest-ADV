@@ -42,3 +42,11 @@ A attacks. D guards first and halves incoming damage. Each adds one gem. S spend
 ### Two players
 
 Press 2 on the title. Player 1 summons, presses Enter and passes the Cardputer over for player 2 to summon. Then share the keyboard: player 1 uses A, S and D for hit, special and guard, and player 2 uses J, K and L. Picks stay hidden behind READY! until both are in. Best of three rounds. R starts a rematch and the screen keeps count of duels won. Duels do not change your solo wins.
+
+## Everyday Mayhem
+
+Press M on the title to switch between separate rosters. Try 1007 for coffee or 1001 for a burger. Press M before entering the rival code to mix worlds. T still starts a five-stop run in your champion’s world.
+
+Optional product matching is off by default. Press O on the Mayhem title, then Y to enable it until exit. O again stops new requests. Only checksum-valid numeric GTINs (8, 12, 13 or 14 digits) for Mayhem fighters are eligible. Never scan sensitive codes. Open Food Facts receives the product number and the usual connection information. Other QR contents stay local. Matches change appearance, names and sounds only. The last 128 matches are cached by seed. Late matches appear on the next encounter. No connection or no supported category means the ordinary offline fighter stays in play.
+
+Product data from [Open Food Facts](https://world.openfoodfacts.org/) under [ODbL](https://opendatacommons.org/licenses/odbl/1-0/). Coverage varies. This is a food database, so a toilet roll is an offline character.

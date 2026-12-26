@@ -14,6 +14,8 @@ void setup(){
  M5Cardputer.Display.setSwapBytes(true);
  saves.begin("bquest",false);
  saves.getBytes("eclipse",&quest::book,sizeof quest::book);
+ saves.getBytes("pantry",quest::pantryPtr(),sizeof quest::book);
+ quest::restoreTheme(saves.getBool("mayhem",false));
  quest::validate();
  quest::randomize(esp_random());
  M5Cardputer.Speaker.setVolume(55);
@@ -36,7 +38,10 @@ void loop(){
   }else quest::failed();
  }
  if(active&&!quest::reading){reader.setDecodeTrigger(false);active=false;}
- if(quest::changed())saves.putBytes("eclipse",&quest::book,sizeof quest::book);
+ if(quest::changed()){
+  saves.putBytes(quest::theme()?"pantry":"eclipse",&quest::book,sizeof quest::book);
+  saves.putBool("mayhem",quest::theme());
+ }
  if(millis()-lastFrame<40){delay(1);return;}
  lastFrame=millis();
  if(active){

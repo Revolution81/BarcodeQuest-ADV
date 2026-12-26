@@ -19,18 +19,33 @@ g.render.restype=g.dataPtr.restype=C.c_void_p
 g.randomize(int(time.time()*1000)&0x7fffffff)
 g.palette(args.dmg)
 save=pathlib.Path.home()/'.barcode_quest_eclipse.json'
+from products import Matches
+g.pantryPtr.restype=g.eclipsePtr.restype=C.c_void_p
+g.pendingGtin.restype=C.c_char_p
+g.takeSeed.restype=C.c_uint32
+g.applyMatch.argtypes=[C.c_uint32,C.c_int]
+cache={}
 if save.exists() and not args.test:
     try:
-        raw=bytes.fromhex(json.loads(save.read_text())['data'])
+        record=json.loads(save.read_text())
+        raw=bytes.fromhex(record['data'])
         if len(raw)==g.dataSize():
             C.memmove(g.dataPtr(),raw,len(raw))
             g.validate()
-    except (ValueError,KeyError,TypeError,OSError):
+            raw=bytes.fromhex(record.get('pantry',''))
+            if len(raw)==g.dataSize():
+                C.memmove(g.pantryPtr(),raw,len(raw))
+                g.validate()
+                g.restoreTheme(int(record.get('theme',0)==1))
+            for key,kind in list(record.get('matches',{}).items())[-128:]:
+                if key.isdigit() and 0<int(key)<2**32 and type(kind)==int and 0<=kind<=7:cache[key]=kind
+    except (ValueError,KeyError,TypeError,OSError,AttributeError):
         print('Could not read save')
+matches=Matches(g,cache)
 def save_game():
-    raw=C.string_at(g.dataPtr(),g.dataSize())
+    raw=C.string_at(g.eclipsePtr(),g.dataSize())
     tmp=save.with_suffix('.tmp')
-    tmp.write_text(json.dumps(dict(data=raw.hex())))
+    tmp.write_text(json.dumps(dict(data=raw.hex(),pantry=C.string_at(g.pantryPtr(),g.dataSize()).hex(),theme=g.theme(),matches=cache)))
     tmp.replace(save)
 if args.fb or args.test: os.environ['SDL_VIDEODRIVER']='dummy'
 if args.test:os.environ['SDL_AUDIODRIVER']='dummy'
@@ -131,7 +146,7 @@ try:
             for a,b in zip(b'ABCD',b';./,'):buf=buf.replace(b'\x1b['+bytes([a]),bytes([b]))
             keys.extend(buf)
         for k in keys:
-            if k in (27,96) and g.state()==0:sys.exit()
+            if k in (27,96) and g.state()==0 and g.onlineMode()!=2:sys.exit()
             if k in (67,99) and g.state()==0:mono=not mono
             g.press(k)
         if g.scanning() and job is None:
@@ -143,7 +158,7 @@ try:
             if job is token and g.scanning():
                 if not code or not g.submitCode(code,len(code)):g.failed()
         g.step()
-        if g.changed():save_game()
+        if matches.poll() | g.changed():save_game()
         effect=g.audioEvent()
         play_effect(effect)
         frame();clock.tick(25)
