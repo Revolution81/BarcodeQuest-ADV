@@ -85,12 +85,14 @@ def play_effect(effect):
     tones[effect].play()
 results=queue.SimpleQueue()
 preview=None
+aim_tips=('CENTER ONE CODE','HOLD STILL','TRY FARTHER BACK','AVOID GLARE')
 mono=args.dmg
 def camera(cancel):
     from scanner import scan
+    started=time.monotonic()
     def show(pic):
         global preview
-        preview=(cancel,pic)
+        preview=(cancel,pic,aim_tips[int((time.monotonic()-started)//3)%len(aim_tips)])
     try:
         code=scan(cancel,show)
     except Exception as exc:
@@ -125,7 +127,7 @@ def frame():
                 for color,width in [((0,0,0),4),(ink,2)]:
                     pg.draw.lines(surface,color,False,[(x-side*9,y),(x,y),(x,y-vertical*7)],width)
         if scan_font:
-            label=scan_font.render('CENTER CODE    /    ENTER CANCEL',True,ink)
+            label=scan_font.render(preview[2]+'    /    ENTER CANCEL',True,ink)
             surface.blit(label,label.get_rect(center=(160,158)))
     if args.fb:lcd.show(surface)
     else:

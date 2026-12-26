@@ -49,6 +49,63 @@ def straighten(gray):
     return gray[y, x]
 
 
+def recover_product(strip):
+    """Try horizontal deblurring only on the label near the aiming brackets."""
+    h, w = strip.shape
+    # Average neighboring scan lines, avoiding text above and below the bars.
+    rows = np.linspace(5, h-6, 7, dtype=int)
+    profiles = np.stack([strip[y-4:y+5].mean(axis=0) for y in rows])
+    if np.ptp(profiles) < 16:
+        return b''
+    # Small 1D Wiener filters at several blur widths. Keep memory independent
+    # of frame height and avoid amplification at frequencies lost to blur.
+    n = 1 << (w+63).bit_length()
+    padded = np.pad(profiles, ((0,0),(32,n-w-32)), mode='edge')
+    spectrum = np.fft.rfft(padded)
+    freq = -2 * np.pi**2 * np.fft.rfftfreq(n)**2
+    bands = []
+    for sigma in (1.2, 1.9, 2.8, 4.1, 5.8, 8.0):
+        transfer = np.exp(freq * sigma**2)
+        restored = np.fft.irfft(spectrum * (transfer/(transfer**2+.002)), n)
+        # Use local black and white levels so a shadow across a package
+        # doesn't shift every transition. Retain the quiet space at the ends.
+        signals = restored[:,32:32+w]
+        block = round(20*sigma)
+        groups = np.pad(signals, ((0,0),(0,-w % block)), mode='edge').reshape(len(rows),-1,block)
+        low = np.pad(groups.min(axis=2), ((0,0),(1,1)), mode='edge')
+        high = np.pad(groups.max(axis=2), ((0,0),(1,1)), mode='edge')
+        black = np.minimum(np.minimum(low[:,:-2],low[:,2:]),low[:,1:-1])
+        white = np.maximum(np.maximum(high[:,:-2],high[:,2:]),high[:,1:-1])
+        threshold = np.repeat((black+white)*.5,block,axis=1)[:,:w]
+        bands.append(np.where(signals > threshold, 255, 0).astype(np.uint8))
+    # Give each scan line enough height for both ZXing and ZBar.
+    stack = np.stack(bands)
+    # Two disjoint sets of scan lines must agree on a single valid GTIN.
+    first = product_digits(np.repeat(stack[:,::2].reshape(-1,w), 3, axis=0))
+    if first and first == product_digits(np.repeat(stack[:,1::2].reshape(-1,w), 3, axis=0)):
+        return first
+    return b''
+
+
+def product_digits(image):
+    from products import valid
+    try:
+        import zxingcpp as zx
+    except ImportError:
+        from pyzbar.pyzbar import decode as zbar, ZBarSymbol
+        found = zbar(image, symbols=[ZBarSymbol.EAN13, ZBarSymbol.EAN8])
+        codes = {item.data for item in found}
+    else:
+        formats = zx.BarcodeFormat.EAN13 | zx.BarcodeFormat.EAN8
+        found = zx.read_barcodes(image, formats=formats, try_rotate=False)
+        codes = {item.bytes for item in found}
+    if len(codes) == 1:
+        code = codes.pop()
+        if code.isdigit() and valid(code.decode('ascii')):
+            return code
+    return b''
+
+
 def read_frame(gray, attempt, cancel):
     # Try the aiming strip first. Alternate rescues to bound work per preview.
     h, w = gray.shape
@@ -58,6 +115,10 @@ def read_frame(gray, attempt, cancel):
         if code or cancel.is_set():
             return code
     band = gray[3*h//8:5*h//8, w//12:w-w//12]
+    if angled is not None or attempt % 2 == 0:
+        code = recover_product(angled if angled is not None else gray[h//2-72:h//2+72])
+        if code or cancel.is_set():
+            return code
     if attempt % 2:
         band = enhance(band)
     code = decode(np.ascontiguousarray(band))

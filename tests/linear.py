@@ -42,3 +42,23 @@ for bits, expected, angle in [
     frame = np.asarray(label(3,angle,35,175,.8,30))
     assert read_frame(frame,0,cancel) == expected
 print('Angled EAN-13 regression checks passed')
+
+# UPC-A (represented as EAN-13 with its leading zero) and EAN-8.
+from scanner import recover_product
+for bits, expected in [
+    ('10100011010111101010111100011010001101000110101010110110011101001100110101110010011101101100101', b'0036000291452'),
+    ('1010011001001001101111010100011010101001110101000010001001110010101', b'12345670'),
+]:
+    scale = 6
+    bars = Image.fromarray(np.array([[34 if c=='1' else 202 for c in bits]], np.uint8))
+    target = Image.new('L', (1536,144), 202)
+    target.paste(bars.resize((len(bits)*scale,144),Image.Resampling.NEAREST),
+                 ((1536-len(bits)*scale)//2,0))
+    strip = np.asarray(target.filter(ImageFilter.GaussianBlur(3.8)))
+    shadow = np.linspace(.5,1,1536)
+    strip = (strip * shadow).astype(np.uint8)
+    assert recover_product(strip) == expected
+    # One readable scan line must not be enough to return a fighter.
+    strip[10:] = 128
+    assert not recover_product(strip)
+print('Blurred UPC and EAN-8, shadow and single-line rejection OK')

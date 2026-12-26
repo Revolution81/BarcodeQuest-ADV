@@ -34,6 +34,10 @@ Press Enter on the title, then Enter on the empty champion prompt. Center one co
 
 The Zero tries 1536×864 grayscale scanning with a 256×144 viewfinder. It estimates the tilt of the bars and samples across them. It checks the center strip first, then alternates between a quick overview and a full-resolution pass with extra edge contrast in the strip. Only one frame is decoded at a time while the preview continues. If high-resolution setup fails, it retries the original 640×480 camera mode. Enter on the profile opens the rival prompt. Press Enter again to scan your opponent.
 
+For product labels, keep the center of the bars between the brackets with blank space on both sides. Try moving back slowly if the thin lines blend together. On round bottles turn the label toward the lens and avoid reflected light. The hints rotate on a timer. They do not measure focus.
+
+The extra UPC-A and EAN recovery pass tries several blur widths on seven strips and adjusts for uneven lighting. Two groups of strips must agree on a number with a valid check digit. This runs locally with the existing decoder and NumPy. The ordinary QR and barcode paths remain available.
+
 If no preview opens, check the terminal message and run /usr/bin/python3 -c "from picamera2 import Picamera2; print(Picamera2.global_camera_info())" to check for IMX219. Close other camera apps.
 
 bash play.sh --fb draws straight on the built-in LCD, which is what the icon uses. It also works over SSH and pauses the home screen while it runs. Without --fb it opens a 320×170 SDL window. Add --dmg for green. Progress is saved in ~/.barcode_quest_eclipse.json.
