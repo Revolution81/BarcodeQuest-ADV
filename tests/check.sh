@@ -17,6 +17,7 @@ for target in adv zero; do
 done
 python3 BarcodeQuest-Zero/game.py --test
 python3 tests/qrtest.py
+python3 tests/linear.py
 python3 tests/zerotest.py
 sha256sum -c SHA256SUMS
 python3 tests/foodtest.py

@@ -54,6 +54,10 @@ pg.mixer.pre_init(22050,-16,1,512)
 pg.init()
 screen=pg.display.set_mode((320*args.scale,170*args.scale),pg.FULLSCREEN if args.fullscreen else 0)
 pg.display.set_caption('Barcode Quest')
+try:
+    scan_font=pg.font.Font(None,17)
+except (AttributeError, OSError, pg.error, NotImplementedError):
+    scan_font=None
 tones={}
 if pg.mixer.get_init():
     for i,hz in enumerate([0,640,988,330,130,220,98,1320]):
@@ -86,7 +90,7 @@ def camera(cancel):
     from scanner import scan
     def show(pic):
         global preview
-        preview=(cancel,np.ascontiguousarray(pic[:,:,2::-1]))
+        preview=(cancel,pic)
     try:
         code=scan(cancel,show)
     except Exception as exc:
@@ -100,14 +104,29 @@ def frame():
     surface.get_buffer().write(bytes(data))
     if g.scanning() and preview and preview[0] is job:
         pic=preview[1]
-        small=pg.transform.scale(pg.image.frombuffer(pic.tobytes(),(pic.shape[1],pic.shape[0]),'RGB'),(124,93))
         if mono:
-            levels=pg.surfarray.array3d(small).mean(axis=2).astype(int)//64
-            colors=np.array([[8,28,24],[48,104,72],[144,220,104],[224,252,160]],dtype=np.uint8)
-            small=pg.surfarray.make_surface(colors[levels])
-        surface.fill(0,(68,25,184,110))
-        surface.blit(small,(98,34))
-        pg.draw.rect(surface,(224,252,160) if mono else (255,194,74),(97,33,126,95),1)
+            palette=np.array([[8,28,24],[48,104,72],[144,220,104],[224,252,160]],dtype=np.uint8)
+            rgb=palette[pic//64]
+        else:
+            rgb=np.repeat(pic[:,:,None],3,axis=2)
+        view=pg.image.frombuffer(rgb.tobytes(),(pic.shape[1],pic.shape[0]),'RGB')
+        if view.get_height()!=144:
+            view=pg.transform.scale(view,(192,144))
+        rect=view.get_rect(center=(160,74))
+        surface.fill((8,28,24) if mono else (7,12,25))
+        surface.blit(view,rect)
+        ink=(224,252,160) if mono else (255,203,74)
+        pg.draw.rect(surface,ink,rect.inflate(2,2),1)
+        # Brackets show the priority strip without covering the bars.
+        for side in (-1,1):
+            x=160+side*(rect.width*5//12)
+            for vertical in (-1,1):
+                y=74+vertical*18
+                for color,width in [((0,0,0),4),(ink,2)]:
+                    pg.draw.lines(surface,color,False,[(x-side*9,y),(x,y),(x,y-vertical*7)],width)
+        if scan_font:
+            label=scan_font.render('CENTER CODE    /    ENTER CANCEL',True,ink)
+            surface.blit(label,label.get_rect(center=(160,158)))
     if args.fb:lcd.show(surface)
     else:
         screen.blit(pg.transform.scale(surface,screen.get_size()),(0,0));pg.display.flip()
