@@ -17,6 +17,12 @@ Scan a code to summon a champion, then scan another to challenge a rival. The sa
 
 **Desktop** — [Download the standalone game](https://github.com/Revolution81/Cardputer-BarcodeQuest/raw/refs/heads/main/web/EclipseKeep.html) and open it locally. Use typed digits or a keyboard-style scanner. This edition runs offline.
 
+## Combat sounds
+
+Each creature has a distinct attack. Specials add fire, water, wood or lightning. Critical hits and shield blocks have separate impact sounds. All samples play offline. The Zero needs no additional packages for sound.
+
+[Listen to the eight attacks and four specials](Attacks.wav) · Knight, Dragon, Slime, Ghost, Lion, Wyrm, Maw, Raven, then Fire, Water, Wood and Volt.
+
 ## First battle
 
 Open the [test sheet](BarcodeQuest-ADV/Scanner-test.png) on a second screen. Cover one code at a time. Press Enter at the title, then Enter at the empty prompt to scan. Try 1234 for Loga, a rare Wood wyrm. Confirm the profile and scan 321 for a Fire dragon. Typed digits also work. Leading zeroes matter.

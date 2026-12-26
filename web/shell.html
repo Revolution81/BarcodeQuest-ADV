@@ -14,9 +14,10 @@ const save=new Uint8Array(g.memory.buffer,g.dataPtr(),g.dataSize()),store='eclip
 try{const a=JSON.parse(localStorage.getItem(store));if(a&&a.length===save.length)save.set(a);g.validate()}catch{}
 g.palette(0);g.randomize(Date.now());let green=false,muted=false,audio,prev=-1;
 function color(){green=!green;g.palette(+green);palette.textContent=green?'Full color':'Four greens'}
-palette.onclick=color;mute.onclick=()=>{muted=!muted;mute.textContent=muted?'Sound off':'Sound on'};
+palette.onclick=color;mute.onclick=()=>{muted=!muted;if(audio){if(muted)audio.suspend();else audio.resume()}mute.textContent=muted?'Sound off':'Sound on'};
 function key(k){
  if(!muted&&!audio&&window.AudioContext)audio=new AudioContext();
+ if(audio?.state==='suspended'&&!muted)audio.resume();
  if(k===99||k===67){color();return}
  g.press(k);if(g.scanning())g.press(10);
  if(g.changed())try{localStorage.setItem(store,JSON.stringify([...save]))}catch{}
@@ -50,7 +51,17 @@ function frame(advance=true){
  const a=new Uint16Array(g.memory.buffer,g.render(),32400);
  for(let i=0,j=0;i<a.length;i++){let v=a[i];im.data[j++]=(v>>11)*255/31;im.data[j++]=(v>>5&63)*255/63;im.data[j++]=(v&31)*255/31;im.data[j++]=255}
  ctx.putImageData(im,0,0);
- let t=g.audioEvent();if(audio&&!muted&&t){let o=audio.createOscillator(),v=audio.createGain(),n=audio.currentTime;o.type='square';o.frequency.value=[0,640,988,330,130,220,98,1320][t];v.gain.value=.035;v.gain.exponentialRampToValueAtTime(.0001,n+.18);o.connect(v).connect(audio.destination);o.start();o.stop(n+.2)}
+ let t=g.audioEvent();if(audio&&!muted&&t){
+  const ptr=g.combatPCM(t);
+  if(ptr){
+   const pcm=new Int8Array(g.memory.buffer,ptr,g.combatSize());
+   const buf=audio.createBuffer(1,pcm.length,g.combatRate());
+   const ch=buf.getChannelData(0);
+   for(let i=0;i<pcm.length;i++)ch[i]=pcm[i]/384;
+   const source=audio.createBufferSource();
+   source.buffer=buf;source.connect(audio.destination);source.start();return
+  }
+  let o=audio.createOscillator(),v=audio.createGain(),n=audio.currentTime;o.type='square';o.frequency.value=[0,640,988,330,130,220,98,1320][t];v.gain.value=.035;v.gain.exponentialRampToValueAtTime(.0001,n+.18);o.connect(v).connect(audio.destination);o.start();o.stop(n+.2)}
 }
 frame();setInterval(frame,40)
 })()

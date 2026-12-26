@@ -7,6 +7,28 @@ extern "C" void* memcpy(void*d,const void*s,__SIZE_TYPE__ n){for(unsigned i=0;i<
 namespace quest {
 using U=uint32_t;
 using C=uint16_t;
+#include "combat.h"
+// Capture the cue at resolution. No combat rolls or hidden duel choices are read by the audio backends.
+constexpr int sampleCount=sizeof(combatBank[0]);
+extern "C" int combatRate(){return 12000;}
+extern "C" int combatSize(){return sampleCount;}
+extern "C" const int8_t* combatPCM(int cue){
+ if(cue==3)return combatBank[14];
+ if(cue<16||cue>=176)return nullptr;
+ int id=cue-16, speciesId=id%8, layer=id/8%5;
+ // Alternate buffers so the ADV speaker can finish its asynchronous read.
+ static int8_t pcm[2][sampleCount];
+ static unsigned slot;
+ auto out=pcm[(++slot)&1];
+ for(int i=0;i<sampleCount;i++){
+  int s=combatBank[speciesId][i];
+  if(layer)s=s*4/5+combatBank[7+layer][i]*2/3;
+  if((id/40)&1)s+=combatBank[12][i]*2/3;
+  if(id>=80)s=s/2+combatBank[13][i];
+  out[i]=s>124?124:s< -124?-124:s;
+ }
+ return out;
+}
 #ifdef ZERO
 constexpr int W=320,H=170,S=99,B=137;
 #include "art320.h"
@@ -110,7 +132,7 @@ void hit(){
  damage=base*strength*(85+dice.roll(31))*(critical?3:2)/(blocked[1-who]?80000:40000);
  if(damage<1)damage=1;
  if(damage>b.life)damage=b.life;
- b.life-=damage;sound=fx==1?5:4;
+ b.life-=damage;sound=16+a.kind+8*(fx==1?a.e+1:0)+40*critical+80*blocked[1-who];
 }
 void move(int m){
  if(phase||!team[0].life||!team[1].life)return;

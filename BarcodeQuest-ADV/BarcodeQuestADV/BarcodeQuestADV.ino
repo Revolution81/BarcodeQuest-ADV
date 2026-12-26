@@ -60,6 +60,7 @@ void loop(){
  quest::step();
  int toneId=quest::audioEvent();
  const int hz[]={0,640,988,330,130,220,98,1320};
- if(toneId)M5Cardputer.Speaker.tone(hz[toneId],toneId==1?24:125);
+ if(auto pcm=quest::combatPCM(toneId))M5Cardputer.Speaker.playRaw(pcm,quest::combatSize(),quest::combatRate(),false,1,0,true);
+ else if(toneId>0&&toneId<8)M5Cardputer.Speaker.tone(hz[toneId],toneId==1?24:125);
  M5Cardputer.Display.pushImage(0,0,240,135,quest::render());
 }

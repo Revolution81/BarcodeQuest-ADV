@@ -4,7 +4,7 @@ This ESP32-S3 edition uses the M5Stack Unit QRCode U173 (STM32F030). Set the sid
 
 ## Install
 
-Back up your current firmware and saves. For a normal Arduino upload open BarcodeQuestADV/BarcodeQuestADV.ino with engine.h and art240.h in the same folder. Use the M5Cardputer board, Espressif esp32 3.3.5, M5Cardputer 1.1.1, M5Unified and M5GFX 0.3.1, and M5UnitQRCode 1.0.0.
+Back up your current firmware and saves. For a normal Arduino upload open BarcodeQuestADV/BarcodeQuestADV.ino with engine.h, combat.h and art240.h in the same folder. Use the M5Cardputer board, Espressif esp32 3.3.5, M5Cardputer 1.1.1, M5Unified and M5GFX 0.3.1, and M5UnitQRCode 1.0.0.
 
 The compiled images are alternatives. Choose only one.
 
@@ -29,4 +29,4 @@ A attacks. D guards first and halves incoming damage. Each adds one gem. S spend
 
 ### Two players
 
-Press 2 on the title. Player 1 summons, presses Enter and passes the Cardputer over for player 2 to summon. Then share the keyboard: player 1 uses A, S and D for hit, special and guard, and player 2 uses J, K and L. Picks stay hidden behind READY! until both are in. Best of three rounds. R starts a rematch and the screen keeps count of duels won. Duels do not change your solo wins. The prebuilt firmware does not include this yet, so build from source to play it.
+Press 2 on the title. Player 1 summons, presses Enter and passes the Cardputer over for player 2 to summon. Then share the keyboard: player 1 uses A, S and D for hit, special and guard, and player 2 uses J, K and L. Picks stay hidden behind READY! until both are in. Best of three rounds. R starts a rematch and the screen keeps count of duels won. Duels do not change your solo wins.

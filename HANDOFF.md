@@ -3,7 +3,7 @@
 Shared notes for whoever works on this next: Claude, ChatGPT or a person.
 **Read this first. Update it in the same commit as your change.** Keep it short and current: edit lines instead of adding a diary, since git history already has one.
 
-_Last updated: 2026-12-24 by Claude_
+_Last updated: 2026-12-25 by ChatGPT_
 
 ## Rules for working here
 
@@ -22,11 +22,13 @@ A barcode monster battler for two handhelds. The same code makes the same fighte
 | **Cardputer Zero** (Linux, 320×170, camera) | Works on the user's real device: install, home screen icon, camera, scanning, play, BQ Update |
 | **Cardputer ADV** (ESP32-S3, 240×135, U173 scanner) | Source is current but never run on hardware. The scanner has not arrived. |
 
-The user travels from Dec 26, 2026 with only the Zero, a Pixel 7 and an old Samsung tablet, so the Zero comes first and changes must be installable with no computer.
+Prioritize the Zero and keep updates installable directly from the device.
 
 **Update loop:** push to `zero-dev`, then the user opens **BQ Update** on the Zero. It pulls, runs `game.py --test`, and returns to the old version if that fails.
 
 ## Working features
+
+- Both engines use identical combat.h banks, 12 kHz signed mono PCM. Run tests/package.sh after changes. Rebuild the ADV firmware separately first.
 
 - 8 creatures × 4 elements × normal or rare, 5-floor tower, 24-champion roster, saves, color and green palettes.
 - Two-player duel (2 on the title): ASD against JKL, hidden picks, best of three. Not yet tried by two people on hardware.
@@ -34,7 +36,7 @@ The user travels from Dec 26, 2026 with only the Zero, a Pixel 7 and an old Sams
 
 ## Known gaps
 
-- `BarcodeQuest-ADV/*.bin` and the ADV zip are **older than the source**: no duel. Rebuild before flashing.
+- `BarcodeQuest-ADV/*.bin` and the ADV zip were rebuilt with duels and combat audio. Physical audio remains unverified.
 - The ADV sketch still limits scanned codes to about 96 bytes.
 - Not confirmed on the Zero: sound, very dense QR codes, updating over the phone hotspot.
 
@@ -43,7 +45,7 @@ The user travels from Dec 26, 2026 with only the Zero, a Pixel 7 and an old Sams
 - Stats come only from the code itself, offline. Anything looked up online must not change them, or duels stop being fair and roster entries change.
 - Do not change `hash()` or the order of rolls in `summon()`: every saved creature would become a different one.
 - Changing the `Save` struct needs a new `version` and a way to carry over old saves. `validate()` currently wipes any other version, and `game.py` ignores saves of a different size.
-- Creature type is only a look for now. Element and stats decide fights.
+- Creature type determines appearance and attack sound. Element and stats decide fights.
 - Detailed gothic pixel art. The user rejected a "Pokémon-looking" design. Original characters only: no real brands, logos or other games' characters.
 
 ## Zero facts learned the hard way

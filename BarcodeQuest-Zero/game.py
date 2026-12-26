@@ -41,10 +41,28 @@ pg.display.set_caption('Barcode Quest')
 tones={}
 if pg.mixer.get_init():
     for i,hz in enumerate([0,640,988,330,130,220,98,1320]):
+        if i in (0,3,4,5):continue
         a=np.arange(2200 if i!=1 else 600)
         wave=(np.sign(np.sin(2*np.pi*a*hz/22050))*3000*(1-a/len(a))).astype(np.int16)
         if pg.mixer.get_init()[2]==2: wave=np.stack([wave,wave],1)
         tones[i]=pg.sndarray.make_sound(wave)
+g.combatPCM.restype=C.c_void_p
+def play_effect(effect):
+    if not effect or not tones:
+        return
+    if effect not in tones:
+        ptr=g.combatPCM(effect)
+        if not ptr:
+            return
+        # Copy the transient engine buffer before the next turn.
+        pcm=np.frombuffer(C.string_at(ptr,g.combatSize()),dtype=np.int8)
+        rate,_,channels=pg.mixer.get_init()
+        times=np.arange(round(len(pcm)*rate/g.combatRate()))*(g.combatRate()/rate)
+        wave=(np.interp(times,np.arange(len(pcm)),pcm)*112).astype(np.int16)
+        if channels==2:
+            wave=np.stack([wave,wave],axis=1)
+        tones[effect]=pg.sndarray.make_sound(wave)
+    tones[effect].play()
 results=queue.SimpleQueue()
 preview=None
 mono=args.dmg
@@ -82,6 +100,9 @@ if args.test:
     for k in '\r1234\r\rtas':
         g.press(ord(k));g.step();frame()
     assert g.state()==5
+    for cue in (3,16,55,175):
+        play_effect(cue)
+        assert not tones or .63 < tones[cue].get_length() < .65
     pg.quit();sys.exit()
 signal.signal(signal.SIGTERM,lambda *_:sys.exit())  # holding ESC on the Zero
 keypad=old=None
@@ -124,7 +145,7 @@ try:
         g.step()
         if g.changed():save_game()
         effect=g.audioEvent()
-        if effect and tones:tones[effect].play()
+        play_effect(effect)
         frame();clock.tick(25)
 finally:
     if job:job.set()
