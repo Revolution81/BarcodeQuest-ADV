@@ -33,13 +33,13 @@ The zip download also works with install.sh, but without git it has no BQ Update
 Hold product barcodes about 12 inches (30 cm) from the camera so the bars fit between the marks, and keep still. The picture is zoomed, and the lens is blurry up close, so moving nearer makes scanning worse. If a scan gives up, the last view is saved in ~/barcodequest-scan.png on the device only.
 
 
-Press Enter on the title, then Enter on the empty champion prompt. Center one code in the gold brackets. Keep the bars upright with clear space on both ends. Start far enough back that the bars look sharp, then move closer slowly. If the label is glossy, tilt it slightly to move glare off the lines. For QR codes, keep the entire square and its white border visible. Enter cancels. Scanning times out after 30 seconds.
+Press Enter on the title, then Enter on the empty champion prompt.
 
-The Zero tries 1536×864 grayscale scanning with a 256×144 viewfinder. It estimates the tilt of the bars and samples across them. It checks the center strip first, then alternates between a quick overview and a full-resolution pass with extra edge contrast in the strip. Only one frame is decoded at a time while the preview continues. If high-resolution setup fails, it retries the original 640×480 camera mode. Enter on the profile opens the rival prompt. Press Enter again to scan your opponent.
+The Zero scans the middle of a 1920×1080 picture at full detail and shows it in a 256×144 zoomed viewfinder. The ordinary barcode reader goes first.
 
 For product labels, keep the center of the bars between the brackets with blank space on both sides. Try moving back slowly if the thin lines blend together. On round bottles turn the label toward the lens and avoid reflected light. The hints rotate on a timer. They do not measure focus.
 
-The extra UPC-A and EAN recovery pass tries several blur widths on seven strips and adjusts for uneven lighting. Two groups of strips must agree on a number with a valid check digit. This runs locally with the existing decoder and NumPy. The ordinary QR and barcode paths remain available.
+A second reader handles blurred UPC-A and EAN-13 product codes by comparing the picture with how each digit would look through a soft lens. Two strips of the label, or two pictures, must agree. It does not cover UPC-E, the short code on small soda cans.
 
 If no preview opens, check the terminal message and run /usr/bin/python3 -c "from picamera2 import Picamera2; print(Picamera2.global_camera_info())" to check for IMX219. Close other camera apps.
 
