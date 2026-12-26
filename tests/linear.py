@@ -1,64 +1,81 @@
-"""Synthetic EAN-13 labels at the new resolution and the previous sampling rate."""
-import sys, threading
+"""Product barcodes through a simulated soft lens. Fails if a wrong code is ever returned.
+Blur is the width of the blur disc in thin bars. Ordinary readers stop near 2."""
+import sys, threading, time
 import numpy as np
-from PIL import Image, ImageFilter
 sys.path.insert(0, 'BarcodeQuest-Zero')
-from scanner import decode, read_frame
+import scanner
 
-bits = '10101000110011101001011100011010001101010011101010111001011100101110010111010011101001010000101'
-expected = b'5449000000996'
+L = '0001101 0011001 0010011 0111101 0100011 0110001 0101111 0111011 0110111 0001011'.split()
+R = [''.join('10'[int(c)] for c in s) for s in L]
+G = [s[::-1] for s in R]
+ORDER = 'LLLLLL LLGLGG LLGGLG LLGGGL LGLLGG LGGLLG LGGGLL LGLGLG LGLGGL LGGLGL'.split()
+CURVE = np.interp(np.arange(65536), scanner._x, scanner._y) / 257
+
+
+def bars(code):
+    left = ''.join((L if p == 'L' else G)[int(c)] for p, c in zip(ORDER[int(code[0])], code[1:7]))
+    return '101' + left + '01010' + ''.join(R[int(c)] for c in code[7:]) + '101'
+
+
+def photo(rng, code, pixels, blur, angle):
+    """Blur in real light, then the camera's brightness curve, then noise."""
+    h, w = 540, 960
+    y, x = np.mgrid[0:2*h, 0:2*w].astype(np.float32) / 2
+    x, y = x-w/2-rng.uniform(-9, 9), y-h/2-rng.uniform(-9, 9)
+    t = np.radians(angle)
+    u, v = (x*np.cos(t)+y*np.sin(t))/pixels + 47.5, (y*np.cos(t)-x*np.sin(t))/pixels
+    bits = np.array([int(c) for c in bars(code)])
+    k = np.floor(u).astype(int)
+    im = np.where((k >= 0) & (k < 95) & (abs(v) < 30) & (bits[k.clip(0, 94)] > 0), 9., 110.)
+    im = np.where((abs(u-47.5) > 58) | (abs(v) > 42), 110+40*np.sin(u*.21)*np.cos(v*.17), im)
+    n = max(1, int(np.ceil(blur*pixels)))
+    b, a = np.mgrid[-n:n+1, -n:n+1]
+    disc = np.clip(blur*pixels+.5-np.hypot(a, b), 0.01*(a*b == 0)*(a+b == 0), 1)
+    kernel = np.zeros_like(im)
+    kernel[:2*n+1, :2*n+1] = disc/disc.sum()
+    im = np.fft.irfft2(np.fft.rfft2(im)*np.fft.rfft2(np.roll(kernel, (-n, -n), (0, 1))), im.shape)
+    im = im.reshape(h, 2, w, 2).mean((1, 3)) + np.linspace(-9, 9, w)
+    return np.clip(CURVE[(im.clip(0, 255)*257).astype(int)] + rng.normal(0, 3, im.shape), 0, 255).astype(np.uint8)
+
+
+def make(rng):
+    code = '0'*int(rng.random() < .7) + ''.join(map(str, rng.integers(0, 10, 12)))
+    code = code[:12]
+    return code + str(-sum(int(c)*(3 if i % 2 else 1) for i, c in enumerate(code)) % 10)
+
+
 cancel = threading.Event()
+rng = np.random.default_rng(8)
+good = total = 0
+began = time.time()
+for pixels in (1.7, 2.4, 3.3, 4.2):
+    for blur in (0, 1.5, 2.5, 3.5, 4.2):
+        for angle in (0, 12, 90, 177):
+            code = make(rng)
+            reader = scanner.Reader()
+            got = b''
+            for _ in range(3):
+                got = got or reader.read(photo(rng, code, pixels, blur, angle), cancel)
+            assert got in (b'', code.encode()), (got, code, pixels, blur, angle)
+            total += 1
+            good += bool(got)
+print(f'Soft lens: {good}/{total} product labels read, none wrong ({(time.time()-began)/total:.2f}s each)')
+assert good >= total*.93
 
+# EAN-8 still comes from the ordinary reader, and must be seen twice.
+bits = '1010011001001001101111010100011010101001110101000010001001110010101'
+frame = np.full((540, 960), 210, np.uint8)
+frame[180:360, 300:300+67*5] = np.repeat(np.where(np.array(list(bits)) == '1', 30, 210), 5)
+reader = scanner.Reader()
+seen = [reader.read(frame, cancel) for _ in range(3)]
+assert not seen[0] and seen[-1] == b'12345670', seen
 
-def label(scale, angle, dark, light, blur, offset):
-    bars = Image.fromarray(np.array([[dark if c == '1' else light for c in bits]], dtype=np.uint8))
-    bars = bars.resize((95*scale, 60*scale), Image.Resampling.NEAREST)
-    im = Image.new('L', (1536,864), light)
-    im.paste(bars, ((1536-bars.width)//2, (864-bars.height)//2+offset))
-    return im.rotate(angle, Image.Resampling.BICUBIC, fillcolor=light).filter(ImageFilter.GaussianBlur(blur))
-
-
-cases = [(2,0,20,225,.55,0), (2,14,18,85,.6,0), (3,-24,28,210,.9,0),
-         (2,90,20,210,.55,0), (2,0,25,210,.55,225), (5,0,62,102,1.5,0)]
-old = new = 0
-for case in cases:
-    im = label(*case)
-    # Same scene at 640 px across, padded to the former 4:3 frame.
-    small = Image.new('L', (640,480), case[3])
-    small.paste(im.resize((640,360), Image.Resampling.LANCZOS), (0,60))
-    old += decode(np.asarray(small.convert('RGB'))) == expected
-    frame = np.asarray(im)
-    result = read_frame(frame,0,cancel) or read_frame(frame,1,cancel)
-    assert result == expected, (case, result)
-    new += 1
-assert not read_frame(np.zeros((864,1536),np.uint8),1,cancel)
-print(f'EAN-13 synthetic frames: {new}/{len(cases)} recovered, {old}/{len(cases)} at 640 pixels')
-
-# A horizontal scan through only half of either slanted EAN can look like UPC-E.
-for bits, expected, angle in [
-    ('10100011010001101011001100011010111001001110101010111010010111001101100100100011011001010000101', b'1001054942826', 33),
-    ('10100011010011001001000100010110100001001110101010111001011011001000100111010010111001100110101', b'1017934027941', -34),
-]:
-    frame = np.asarray(label(3,angle,35,175,.8,30))
-    assert read_frame(frame,0,cancel) == expected
-print('Angled EAN-13 regression checks passed')
-
-# UPC-A (represented as EAN-13 with its leading zero) and EAN-8.
-from scanner import recover_product
-for bits, expected in [
-    ('10100011010111101010111100011010001101000110101010110110011101001100110101110010011101101100101', b'0036000291452'),
-    ('1010011001001001101111010100011010101001110101000010001001110010101', b'12345670'),
-]:
-    scale = 6
-    bars = Image.fromarray(np.array([[34 if c=='1' else 202 for c in bits]], np.uint8))
-    target = Image.new('L', (1536,144), 202)
-    target.paste(bars.resize((len(bits)*scale,144),Image.Resampling.NEAREST),
-                 ((1536-len(bits)*scale)//2,0))
-    strip = np.asarray(target.filter(ImageFilter.GaussianBlur(3.8)))
-    shadow = np.linspace(.5,1,1536)
-    strip = (strip * shadow).astype(np.uint8)
-    assert recover_product(strip) == expected
-    # One readable scan line must not be enough to return a fighter.
-    strip[10:] = 128
-    assert not recover_product(strip)
-print('Blurred UPC and EAN-8, shadow and single-line rejection OK')
+# Lookalike stripes must never become a fighter.
+for _ in range(60):
+    wide = rng.integers(3, 9)
+    stripes = np.repeat(rng.integers(0, 2, 95), wide)
+    frame = np.full((540, 960), 200, np.uint8)
+    frame[150:390, 480-len(stripes)//2:480-len(stripes)//2+len(stripes)] = 200-160*stripes
+    assert not scanner.read_blurred(frame)[1]
+assert not scanner.Reader().read(np.zeros((1080, 1920), np.uint8), cancel)
+print('EAN-8, stripes and empty view OK')

@@ -85,7 +85,7 @@ def play_effect(effect):
     tones[effect].play()
 results=queue.SimpleQueue()
 preview=None
-aim_tips=('CENTER ONE CODE','HOLD STILL','TRY FARTHER BACK','AVOID GLARE')
+aim_tips=('HOLD 12 INCHES AWAY','FIT BARS BETWEEN MARKS','HOLD STILL','MOVE BACK SLOWLY','AVOID GLARE')
 mono=args.dmg
 def camera(cancel):
     from scanner import scan
@@ -121,7 +121,7 @@ def frame():
         pg.draw.rect(surface,ink,rect.inflate(2,2),1)
         # Brackets show the priority strip without covering the bars.
         for side in (-1,1):
-            x=160+side*(rect.width*5//12)
+            x=160+side*(rect.width*7//32)
             for vertical in (-1,1):
                 y=74+vertical*18
                 for color,width in [((0,0,0),4),(ink,2)]:
@@ -137,6 +137,8 @@ if args.test:
     for k in '\r1234\r\rtas':
         g.press(ord(k));g.step();frame()
     assert g.state()==5
+    import scanner
+    scanner.reader()
     for cue in (3,16,55,175):
         play_effect(cue)
         assert not tones or .63 < tones[cue].get_length() < .65

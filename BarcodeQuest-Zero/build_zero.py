@@ -46,7 +46,7 @@ def pack(source, dest):
 
 def build():
     lib = ROOT / 'zero.so'
-    sources = [ROOT / 'core.cpp', Path(__file__), *sorted((ROOT / 'engine').glob('*.h'))]
+    sources = [ROOT / 'core.cpp', ROOT / 'blurry.h', Path(__file__), *sorted((ROOT / 'engine').glob('*.h'))]
     with (ROOT / 'core.cpp').open() as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         if lib.exists() and lib.stat().st_mtime_ns >= max(p.stat().st_mtime_ns for p in sources):
@@ -58,7 +58,7 @@ def build():
                 if path.suffix == '.py':
                     continue
                 dest = work / path.relative_to(ROOT)
-                if path.name in ('core.cpp', 'engine.h'):
+                if path.name in ('core.cpp', 'engine.h', 'blurry.h'):
                     shutil.copyfile(path, dest)
                 else:
                     print('Packing', path.name, flush=True)

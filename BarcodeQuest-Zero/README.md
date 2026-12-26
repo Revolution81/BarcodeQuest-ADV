@@ -30,6 +30,9 @@ The zip download also works with install.sh, but without git it has no BQ Update
 
 ## Scan
 
+Hold product barcodes about 12 inches (30 cm) from the camera so the bars fit between the marks, and keep still. The picture is zoomed, and the lens is blurry up close, so moving nearer makes scanning worse. If a scan gives up, the last view is saved in ~/barcodequest-scan.png on the device only.
+
+
 Press Enter on the title, then Enter on the empty champion prompt. Center one code in the gold brackets. Keep the bars upright with clear space on both ends. Start far enough back that the bars look sharp, then move closer slowly. If the label is glossy, tilt it slightly to move glare off the lines. For QR codes, keep the entire square and its white border visible. Enter cancels. Scanning times out after 30 seconds.
 
 The Zero tries 1536×864 grayscale scanning with a 256×144 viewfinder. It estimates the tilt of the bars and samples across them. It checks the center strip first, then alternates between a quick overview and a full-resolution pass with extra edge contrast in the strip. Only one frame is decoded at a time while the preview continues. If high-resolution setup fails, it retries the original 640×480 camera mode. Enter on the profile opens the rival prompt. Press Enter again to scan your opponent.

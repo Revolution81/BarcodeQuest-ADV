@@ -14,12 +14,13 @@ class Cam:
             if Cam.fallback:raise RuntimeError('simulate older camera')
         self.main=main
         return main
-    def configure(self,cfg):assert cfg['size']==((640,480) if Cam.fallback else (1536,864))
+    def configure(self,cfg):assert cfg['size']==((640,480) if Cam.fallback else (1920,1080))
+    def set_controls(self,options):assert options['AeExposureMode']==1
     def start(self):pass
     def capture_array(self):
         w,h=self.main['size']
         target=Image.new('L',(w,h),'white')
-        code=qrcode.make(value).convert('L');code.thumbnail((h-40,h-40))
+        code=qrcode.make(value).convert('L');code.thumbnail((min(h,540)-40,)*2)
         target.paste(code,((w-code.width)//2,(h-code.height)//2))
         Cam.upright=np.asarray(target)
         sensor=Cam.upright[::-1,::-1]
@@ -37,7 +38,7 @@ for value,expected in [(b'1234',3),(b'1234',5)]:
     Cam.closed=False
     seen=[]
     code=scan(threading.Event(),seen.append)
-    assert (seen[0]==Cam.upright[::6,::6]).all()
+    assert (seen[0]==Cam.upright[324:756:3,576:1344:3]).all()
     assert Cam.closed and code==value and g.submitCode(code,len(code)) and g.state()==expected
 link=b'https://example.com/ticket?id='+b'8f3kZq71'*40  # 350 characters
 g.press(27);g.press(27);g.press(27);g.press(13);g.press(13);value=link
